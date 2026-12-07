@@ -7,9 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.4] - 2026-12-07
+
+An issue queue may name no label.
+
 ### Added
 
 - `operator_config` `issues` may leave out `label`: every open issue is then a queue item of its source, and only one an `allowedAuthors` account opened is taken.
+
+**Updating:** nothing to configure; to take every open issue, drop `label` from `issues` and add a `quotas` limit for its source.
 
 ## [0.21.3] - 2026-11-25
 

@@ -24,7 +24,7 @@
 //                                    carries its inline comments' bodies, as discovery reads them
 //   merge <n> --method squash|merge|rebase   { pr, state, mergeCommit }
 //
-//   issue list                    [issue]    open issues carrying the queue label (operator_config `issues`)
+//   issue list                    [issue]    open issues carrying the queue label, or every open issue without one (operator_config `issues`)
 //   issue view <n>                issue      with its comments, and every pull request that closes it
 //   issue comment <n> --body-file <f>   { issue, url }
 //   issue close <n> --reason completed|not_planned --body-file <f>   { issue, state, changed }
@@ -92,7 +92,11 @@ export function checkOperatorConfig(config, source = 'operator configuration') {
   }
   if ((config.clarifySlots ?? []).length > 0 && !config.milestones.clarification) missing('milestones.clarification');
   for (const key of ['allowedAuthors', 'slots']) if (!Array.isArray(config[key]) || config[key].length === 0) missing(key);
-  if (config.issues !== undefined) for (const key of ['label', 'source']) if (typeof config.issues?.[key] !== 'string' || config.issues[key] === '') missing(`issues.${key}`);
+  if (config.issues !== undefined) {
+    if (typeof config.issues?.source !== 'string' || config.issues.source === '') missing('issues.source');
+    // Without a label every open issue is listed, and only its author's association can trust it.
+    if (config.issues.label !== undefined && (typeof config.issues.label !== 'string' || config.issues.label === '')) missing('issues.label');
+  }
   return config;
 }
 
@@ -441,6 +445,8 @@ const ISSUE_FIELDS = 'number url title body state stateReason createdAt lastEdit
   + 'timelineItems(last:100,itemTypes:[LABELED_EVENT,RENAMED_TITLE_EVENT]){nodes{__typename ... on LabeledEvent{createdAt label{name} actor{login}} ... on RenamedTitleEvent{createdAt}}} '
   + 'comments(last:100){nodes{authorAssociation createdAt lastEditedAt body}}';
 const ISSUES_QUERY = `query($owner:String!,$name:String!,$label:String!,$endCursor:String){repository(owner:$owner,name:$name){issues(first:50,after:$endCursor,states:OPEN,labels:[$label],orderBy:{field:CREATED_AT,direction:ASC}){nodes{${ISSUE_FIELDS}} pageInfo{hasNextPage endCursor}}}}`;
+// Every open issue, for a queue that names no label.
+const ALL_ISSUES_QUERY = `query($owner:String!,$name:String!,$endCursor:String){repository(owner:$owner,name:$name){issues(first:50,after:$endCursor,states:OPEN,orderBy:{field:CREATED_AT,direction:ASC}){nodes{${ISSUE_FIELDS}} pageInfo{hasNextPage endCursor}}}}`;
 const ISSUE_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){${ISSUE_FIELDS}}}}`;
 
 // Roles that can label issues, so a label they apply is theirs and not an issue template's.
@@ -468,9 +474,10 @@ export function issueTrust(raw, roleOf, config = operatorConfig()) {
   const author = raw.author?.login ?? 'an unknown account';
   if (config.allowedAuthors.includes(raw.authorAssociation)) return { trusted: true, trust: `opened by ${author} (${String(raw.authorAssociation).toLowerCase()})` };
   const label = config.issues?.label;
+  if (!label) return { trusted: false, trust: `opened by ${author}, who does not speak for the project, and the queue names no label to approve it with` };
   // The platform lists timeline items oldest first, so the last application in the list is the latest.
   const timeline = raw.timelineItems?.nodes ?? [];
-  const index = timeline.findLastIndex((item) => item.__typename === 'LabeledEvent' && label && item.label?.name === label);
+  const index = timeline.findLastIndex((item) => item.__typename === 'LabeledEvent' && item.label?.name === label);
   if (index < 0) return { trusted: false, trust: `opened by ${author}, and nobody who can triage applied the queue label` };
   const applied = timeline[index];
   const actor = applied.actor?.login;
@@ -568,13 +575,14 @@ export function closingPullRequests(number, run = gh) {
 }
 
 /**
- * Open issues carrying the queue label, oldest first; none when the project has no issue queue. One the
+ * Open issues carrying the queue label - every open issue when the queue names none - oldest first; none when the project has no issue queue. One the
  * pipeline can take or may have taken - trusted now, or labelled by someone who can triage at some point -
  * also has its closing pull requests searched, one search each; an outsider's template label costs none.
  */
 export function listIssues(run = gh, config = operatorConfig()) {
   if (!config.issues) return [];
-  const output = run(['api', 'graphql', '--paginate', '-F', 'owner={owner}', '-F', 'name={repo}', '-f', `label=${config.issues.label}`, '-f', `query=${ISSUES_QUERY}`,
+  const query = config.issues.label ? ['-f', `label=${config.issues.label}`, '-f', `query=${ISSUES_QUERY}`] : ['-f', `query=${ALL_ISSUES_QUERY}`];
+  const output = run(['api', 'graphql', '--paginate', '-F', 'owner={owner}', '-F', 'name={repo}', ...query,
     '--jq', '.data.repository.issues.nodes[] | @json']);
   const roleOf = roles(run);
   return output.split('\n').filter(Boolean).map((line) => {

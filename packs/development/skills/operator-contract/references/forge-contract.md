@@ -27,7 +27,7 @@ platform cannot serve fails with a named capability gap, never an emulation.
 | `notes <n>` | `[{ id, kind: comment\|review, author, authorRole: owner\|member\|other, state?, body, inline?, createdAt, url }]`, oldest first |
 | `merge <n> --method squash\|merge\|rebase` | `{ pr, state, mergeCommit }` |
 | `events <n>` | `[{ id, event: labeled\|unlabeled, label, createdAt }]` |
-| `issue list` | `[issue]`, the open issues carrying the queue label (`operator_config` `issues`), oldest first; `[]` when the project has no issue queue. The `closingPrs` of an issue that is trusted, or that an account able to triage labelled at some point, include the pull requests whose body closes it on any base; any other issue's only those the platform links |
+| `issue list` | `[issue]`, the open issues carrying the queue label (`operator_config` `issues`), or every open issue when it names no label, oldest first; `[]` when the project has no issue queue. The `closingPrs` of an issue that is trusted, or that an account able to triage labelled at some point, include the pull requests whose body closes it on any base; any other issue's only those the platform links |
 | `issue view <n>` | `issue` with every comment, its `closingPrs` including pull requests whose body closes it on any base |
 | `issue comment <n> --body-file <f>` | `{ issue, url }` |
 | `issue close <n> --reason completed\|not_planned --body-file <f>` | `{ issue, state: closed, changed }`; the file is the closing comment, and an issue already closed is left as it is |
@@ -51,7 +51,7 @@ anyone may open one. `trusted` is true only when its author speaks for the proje
 when the queue label's latest application was made by an account that can triage the repository - a label an
 issue template applies is applied for its author - and neither the text nor the title changed after it. An
 edit in the same second as the label counts as after it.
-`trust` says which, or why not; applying the label again trusts an edited text. A skill reads only the
+Without a queue label only the author counts. `trust` says which, or why not; applying the label again trusts an edited text. A skill reads only the
 comments whose `authorRole` is `owner` or `member`.
 
 `--takeover` is the one way past a standing claim, and a skill uses it only where `operator-contract`

@@ -57,7 +57,7 @@ the `operator-contract` skill first: input, result, claim and markers follow it.
    `operator-verify` admits oldest-first, never to an empty reservation. Link the queue item, take
    verification steps from it (plan refines them), state that implementation has not started, and
    claim no passing gates. Before reserving an issue, read it again (`forge_cli issue view <n>`): it
-   is taken only while that view is open, still carries the queue label and `issueCandidates` keeps
+   is taken only while that view is open, still carries the queue label (when `issues` names one) and `issueCandidates` keeps
    it, and otherwise the run skips it and names why. The pull request links it by a line of its own,
    `Closes #<n>`, and carries exactly that view's title and text, with its comments whose `authorRole`
    is `owner` or `member`: a later edit of the issue changes nothing that was taken, and no other

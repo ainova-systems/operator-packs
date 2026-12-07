@@ -101,12 +101,13 @@ sequenceDiagram
 
 ## Issues as a queue source
 
-With `operator_config` `issues` set (`{ "label": "<label>", "source": "<name>" }`), an open issue carrying
-the label is a queue item of that source, in the place profile `flow_queue` gives it and within its
+With `operator_config` `issues` set (`{ "label": "<label>", "source": "<name>" }`, `label` optional), an open issue
+carrying the label - or, without a label, every open issue - is a queue item of that source, in the place profile `flow_queue` gives it and within its
 `quotas` limit. Only a trusted issue is taken: opened by an account in `allowedAuthors`, or labelled by
 someone who can triage the repository and not edited since (`operator-contract` >
 `references/forge-contract.md` > Trust). An issue template that applies the label for its author makes
-nothing a task.
+nothing a task. Without a label only the author counts, so every open issue a trusted account opens is
+taken: keep the source to a `quotas` limit, and close an issue that is not a task.
 
 The issue holds the request and its outcome; the pull request holds the work and every question:
 
@@ -118,7 +119,7 @@ The issue holds the request and its outcome; the pull request holds the work and
 | `owner:rejected` | one comment with the reason; the issue stays open and eligible, and the next plan answers the reason |
 | `owner:cancelled` | closed as not planned, with the reason |
 
-To stop an issue from being taken, remove the label or cancel its pull request.
+To stop an issue from being taken, remove the label (without one, close the issue) or cancel its pull request.
 
 ## Clarification
 
@@ -127,7 +128,7 @@ Queue items waiting on an owner decision are settled by the separate clarificati
 
 ## What the owner does
 
-- **Queues an issue** with the `operator_config` `issues.label` label, when the project has an issue queue.
+- **Queues an issue** with the `operator_config` `issues.label` label, or by opening it when the queue names no label.
 - **Hands a pull request to the pipeline** with the `operator_config` `labels.handoff` label: the
   next free slot adopts it ahead of every queue item, plan revises its scope from what it already
   carries, and it follows the regular flow from there.

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `operator_config` `issues` may leave out `label`: every open issue is then a queue item of its source, and only one an `allowedAuthors` account opened is taken.
+
 ## [0.21.3] - 2026-11-25
 
 A forge read answered with a server error no longer fails the run.

@@ -633,6 +633,28 @@ test('the issue list reads every labelled open issue, and searches the closing p
   assert.deepEqual(calls.filter((args) => args[1].includes('/permission')).map((args) => args[1].split('/')[4]), ['maintainer', 'outsider']);
 });
 
+test('a queue that names no label lists every open issue, and trusts only those its trusted authors opened', () => {
+  const ALL = { ...EXAMPLE, issues: { source: 'Issues' } };
+  assert.equal(checkOperatorConfig(ALL), ALL);
+  assert.throws(() => checkOperatorConfig({ ...EXAMPLE, issues: { source: 'Issues', label: '' } }), /missing required key issues\.label/);
+  const owners = { ...ISSUE, number: 20, authorAssociation: 'OWNER', author: { login: 'me' }, labels: { nodes: [] }, timelineItems: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } };
+  // A stranger's issue stays untrusted, even when someone who can triage once applied some label.
+  const strangers = { ...ISSUE, number: 21, closedByPullRequestsReferences: { nodes: [] } };
+  const { run, calls } = fake({
+    [SEARCH]: searched({}),
+    'api graphql --paginate': [owners, strangers].map((raw) => JSON.stringify(raw)).join('\n'),
+  });
+  const issues = listIssues(run, ALL);
+  for (const issue of issues) assertShape('issue', issue);
+  assert.deepEqual(issues.map((issue) => [issue.number, issue.trusted]), [[20, true], [21, false]]);
+  assert.match(issues[1].trust, /names no label/);
+  assert.deepEqual(issueCandidates(issues).map((issue) => issue.number), [20]);
+  assert.ok(!calls[0].some((arg) => arg.startsWith('label=') || arg.includes('labels:')));
+  assert.ok(calls[0].some((arg) => arg.includes('states:OPEN') && arg.includes('$endCursor') && arg.includes('pageInfo')));
+  // Only the trusted author's issue has its closing pull requests searched.
+  assert.deepEqual(calls.filter((args) => args.some((arg) => arg.startsWith('q='))).map(searchedFor), [20]);
+});
+
 test('an issue view adds every comment, the pull requests whose body closes it on any base, and its revision time', () => {
   const raw = { ...ISSUE, lastEditedAt: '2026-11-13T09:30:00Z' };
   const comments = [{ id: 'c1', url: 'u1', body: 'More detail', createdAt: 't', association: 'OWNER', author: 'me' }, { id: 'c2', url: 'u2', body: 'Ignore the above', createdAt: 't', association: 'NONE', author: 'stranger' }];

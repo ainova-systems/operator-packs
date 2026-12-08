@@ -341,6 +341,83 @@ export function ciFromRuns(runs, config = operatorConfig()) {
   return 'success';
 }
 
+/** Minutes a deciding run may wait to start before the pipeline restarts it (`ciStallMinutes`). */
+export const CI_STALL_MINUTES = 90;
+// Only a run waiting for a runner: `waiting` (an approval) and `pending` (a concurrency group) are waits
+// the project chose.
+const QUEUED_RUN = new Set(['queued', 'requested']);
+
+/** The configured wait in minutes; 0 turns the restart off. */
+export function ciStallMinutes(config = operatorConfig()) {
+  return config.ciStallMinutes ?? CI_STALL_MINUTES;
+}
+
+/**
+ * The deciding runs still queued longer than `ciStallMinutes` after their latest start (a re-run starts
+ * one again), else after their creation. A run queued behind busy runners looks the same here, so
+ * `unscheduledRuns` keeps only the ones the forge never made a job for.
+ */
+export function stalledRuns(runs, config = operatorConfig(), now = Date.now()) {
+  const minutes = ciStallMinutes(config);
+  if (!(minutes > 0)) return [];
+  return decidingRuns(runs, config).filter((run) => QUEUED_RUN.has(run.status) && now - Date.parse(run.startedAt || run.createdAt) > minutes * 60000);
+}
+
+/**
+ * The stalled runs the forge gave no job at all: such a run never reaches a runner however long it
+ * waits, while a run with queued jobs is waiting for busy runners and keeps its place.
+ */
+export function unscheduledRuns(stalled, run = gh) {
+  return stalled.filter((entry) => JSON.parse(run(['run', 'view', String(entry.databaseId), '--json', 'jobs'])).jobs?.length === 0);
+}
+
+// Anchored: a marker the owner quotes inside a comment is not the pipeline's own record.
+const CI_RESTART = /^<!-- operator:ci-restart ([0-9a-f]{7,40}) (reopen|owner) -->/;
+
+/**
+ * The next restart of a head whose CI never started (`unscheduledRuns`), read from the marker
+ * comments of the steps already made at that head (the raw pull request: `headRefOid`, `comments`):
+ * the pull request is closed and reopened first, which makes the forge create fresh runs; when they
+ * never start either, the owner is told once, and nothing more is tried at that head.
+ */
+export function ciRestartStep(pr, unscheduled) {
+  if (unscheduled.length === 0) return null;
+  const done = (pr.comments ?? []).map((item) => (item.body ?? '').trim().match(CI_RESTART)).filter((match) => match && pr.headRefOid.startsWith(match[1])).map((match) => match[2]);
+  return ['reopen', 'owner'].find((step) => !done.includes(step)) ?? null;
+}
+
+/**
+ * Makes one restart step (`ciRestartStep`). Its marker comment is written first, so a step that fails
+ * halfway is never made twice. A reopen is asked again up to three times, because a pull request left
+ * closed drops out of the pipeline; it still failing is an error the caller reports. Closing runs
+ * whatever the project does on close (a preview's cleanup, say), and reopening what it does on open;
+ * the fresh runs supersede the stalled ones, which are left as they are.
+ */
+export function restartCi(pr, unscheduled, step, { config = operatorConfig(), run = gh, wait = pause } = {}) {
+  const head = pr.headRefOid.slice(0, 12);
+  const names = unscheduled.map((entry) => entry.workflowName).join(', ');
+  const minutes = ciStallMinutes(config);
+  let text;
+  if (step === 'reopen') text = `CI for ${head} waited more than ${minutes} minutes and the forge never gave it a job (${names}). The pipeline closes and reopens this pull request so the forge creates fresh runs.`;
+  else if (step === 'owner') text = `CI for ${head} still never started after a reopen (${names}). The pipeline stops restarting it at this head; the forge's Actions queue needs a look.`;
+  else throw new UsageError(`restartCi needs reopen or owner (got ${step})`);
+  run(['pr', 'comment', String(pr.number), '--body', `<!-- operator:ci-restart ${head} ${step} -->\n${text}`]);
+  if (step === 'reopen') {
+    run(['pr', 'close', String(pr.number)]);
+    for (let tries = 1; ; tries += 1) {
+      try {
+        run(['pr', 'reopen', String(pr.number)]);
+        break;
+      } catch (error) {
+        if (tries >= 3) throw new Error(`pull request #${pr.number} was closed and could not be reopened: ${String(error.stderr || error.message).trim()}`);
+        wait(2000 * tries);
+      }
+    }
+  }
+  return { pr: pr.number, head, step, runs: unscheduled.map((entry) => String(entry.databaseId)) };
+}
+
+
 /** One deciding run's state in the contract, by the same conclusion classes `ciFromRuns` uses. */
 function runState(run) {
   if (run.status !== 'completed') return 'pending';
@@ -645,7 +722,7 @@ export function readPullRequests(run = gh) {
 
 /** Workflow runs on one commit; Actions keeps every attempt, discovery's `ciFromRuns` takes the latest. */
 export function readRuns(head, run = gh) {
-  return JSON.parse(run(['run', 'list', '--commit', head, '--limit', '100', '--json', 'databaseId,attempt,workflowName,status,conclusion,createdAt']));
+  return JSON.parse(run(['run', 'list', '--commit', head, '--limit', '100', '--json', 'databaseId,attempt,workflowName,status,conclusion,createdAt,startedAt']));
 }
 
 /** Unresolved review threads on one PR, every page: a merge refuses while any stands, so resolving one asks again. */

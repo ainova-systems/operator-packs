@@ -115,6 +115,24 @@ without a record is someone else's and is never stale.
 `verify` needs a QA deployment serving the head: discovery reads it through profile `qa_status` and
 puts it in `input.qa` (`passed`, `pending`, `failed`, `none`), and asks for rows 12-13 only as above.
 
+## Stalled CI
+
+A deciding run the forge took but never gave a job stays `queued`, so `ci` reads `pending` for good and
+the head waits forever. A deciding run still `queued` (or `requested`) longer than `ciStallMinutes` after
+its latest start, with no job at all, has stalled; a run with queued jobs is waiting for busy runners and
+keeps its place, and `waiting` (an approval) and `pending` (a concurrency group) are never stalls.
+Discovery restarts a stalled head one step per pass, each recorded once made with a comment that
+opens with `<!-- operator:ci-restart <head> <step> -->` (the forge script's
+`stalledRuns`, `unscheduledRuns`, `ciRestartStep` and `restartCi`):
+
+1. `reopen`: close and reopen the pull request, which makes the forge create fresh runs that supersede
+   the stalled ones. Whatever the project runs on close and on open runs with it - a preview's cleanup,
+   and so the verification of a head that had one. A close that fails records nothing and is tried again on
+   the next pass; a reopen that keeps failing is reported, since a closed pull request leaves the pipeline.
+2. `owner`: the fresh runs never started either, so tell the owner once and try nothing more at that head.
+
+A new head starts over. The marker is the pipeline's own writing, never owner input.
+
 ## The input
 
 | Field | Type | Set by | Read by |

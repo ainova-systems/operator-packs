@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+A pull request whose CI never starts is restarted instead of waiting for good.
+
+### Added
+
+- The forge script's `stalledRuns`, `unscheduledRuns`, `ciRestartStep` and `restartCi`: a deciding run still queued longer than `operator_config` `ciStallMinutes` (default 90) with no job at all makes discovery close and reopen the pull request, then tell the owner once; each step is a marker comment on the pull request (`discovery-contract.md` > Stalled CI).
+- `readRuns` reads each run's `startedAt`, so a re-run starts the wait again.
+
+**Updating:** a project discovery calls `stalledRuns`, `unscheduledRuns` and `ciRestartStep` for each pipeline head and `restartCi` for the step they name; set `ciStallMinutes` to change the wait, or `0` to turn it off.
+
 ## [0.21.4] - 2026-12-07
 
 An issue queue may name no label.

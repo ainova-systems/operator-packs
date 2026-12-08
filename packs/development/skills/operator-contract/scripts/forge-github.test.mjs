@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { authorRole, checkOperatorConfig, checks, ciFromRuns, claim, closeIssue, closesOf, CLOSING_SEARCH_CAP, closingPullRequests, comment, commentIssue, createPr, draftPr, editPr, events, execute, factor, FLAGS, gh, isRead, issueTrust, listIssues, listPrs, merge, normalizeIssue, normalizePr, notes, prBody, prFiles, readInlineReviews, readPullRequests, readRole, readUnresolvedThreads, readyPr, repositoryOf, resolveThread, threads, UsageError, viewIssue, viewPr } from './forge-github.mjs';
+import { authorRole, checkOperatorConfig, checks, ciFromRuns, ciRestartStep, claim, closeIssue, closesOf, CLOSING_SEARCH_CAP, closingPullRequests, comment, commentIssue, createPr, draftPr, editPr, events, execute, factor, FLAGS, gh, isRead, issueTrust, listIssues, listPrs, merge, normalizeIssue, normalizePr, notes, prBody, prFiles, readInlineReviews, readPullRequests, readRole, readUnresolvedThreads, readyPr, repositoryOf, resolveThread, restartCi, stalledRuns, threads, unscheduledRuns, UsageError, viewIssue, viewPr } from './forge-github.mjs';
 import { issueCandidates, issueCleanup } from './discovery-contract.mjs';
 import { assertShape } from './forge-contract.mjs';
 
@@ -711,4 +711,73 @@ test('the issue subcommands dispatch, refuse flags they do not read, and an inco
   assert.equal(usage.status, 2);
   assert.throws(() => checkOperatorConfig({ ...EXAMPLE, issues: { label: 'pipeline:queue' } }), /missing required key issues\.source/);
   assert.equal(checkOperatorConfig(QUEUE), QUEUE);
+});
+
+test('only a deciding run queued past ciStallMinutes is stalled; an approval or concurrency wait, a running or recent run is not', () => {
+  const now = Date.parse('2026-12-08T12:00:00Z');
+  const config = { ciWorkflows: ['build', 'preview'] };
+  const old = { createdAt: '2026-12-08T09:00:00Z', startedAt: '2026-12-08T09:00:00Z' };
+  const build = { databaseId: 1, workflowName: 'build', attempt: 1, status: 'queued', ...old };
+  assert.deepEqual(stalledRuns([build], config, now).map((run) => run.databaseId), [1]);
+  // No start yet: the wait counts from the creation.
+  assert.deepEqual(stalledRuns([{ ...build, startedAt: undefined }], config, now).map((run) => run.databaseId), [1]);
+  for (const status of ['in_progress', 'waiting', 'pending', 'completed']) assert.deepEqual(stalledRuns([{ ...build, status }], config, now), [], status);
+  // A helper workflow never decides, however long it waits.
+  assert.deepEqual(stalledRuns([{ ...build, workflowName: 'cleanup' }], config, now), []);
+  // A re-run starts the wait again; a young run waits.
+  assert.deepEqual(stalledRuns([{ ...build, startedAt: '2026-12-08T11:00:00Z' }], config, now), []);
+  assert.deepEqual(stalledRuns([build], { ...config, ciStallMinutes: 240 }, now), []);
+  assert.deepEqual(stalledRuns([build], { ...config, ciStallMinutes: 60 }, now).length, 1);
+  assert.deepEqual(stalledRuns([build], { ...config, ciStallMinutes: 0 }, now), []);
+});
+
+test('a stalled run with queued jobs waits for busy runners; only one the forge gave no job is unscheduled', () => {
+  const stalled = [{ databaseId: 41, workflowName: 'build' }, { databaseId: 42, workflowName: 'preview' }];
+  const { run } = fake({ 'run view 41': JSON.stringify({ jobs: [] }), 'run view 42': JSON.stringify({ jobs: [{ status: 'queued' }] }) });
+  assert.deepEqual(unscheduledRuns(stalled, run).map((entry) => entry.databaseId), [41]);
+});
+
+test('a never-started head is reopened first, then handed to the owner once, each step read from its own marker', () => {
+  const runs = [{ databaseId: 41, workflowName: 'build' }];
+  const pr = (bodies, head = 'abc1234def567890') => ({ number: 7, headRefOid: head, comments: bodies.map((body) => ({ body })) });
+  assert.equal(ciRestartStep(pr([]), []), null);
+  assert.equal(ciRestartStep(pr(['owner text']), runs), 'reopen');
+  assert.equal(ciRestartStep(pr(['<!-- operator:ci-restart abc1234def56 reopen -->\nx']), runs), 'owner');
+  assert.equal(ciRestartStep(pr(['<!-- operator:ci-restart abc1234def56 reopen -->', '<!-- operator:ci-restart abc1234def56 owner -->']), runs), null);
+  // A marker the owner quotes is not the pipeline's record; a new head starts over.
+  assert.equal(ciRestartStep(pr(['> <!-- operator:ci-restart abc1234def56 reopen -->']), runs), 'reopen');
+  assert.equal(ciRestartStep(pr(['<!-- operator:ci-restart abc1234def56 reopen -->'], 'fff0000aaa111222'), runs), 'reopen');
+});
+
+test('restartCi closes, reopens (asking again only while closed), then records its marker; owner only comments', () => {
+  const pr = { number: 7, headRefOid: 'abc1234def567890' };
+  const runs = [{ databaseId: 41, workflowName: 'build' }];
+  const config = { ciWorkflows: ['build'], ciStallMinutes: 30 };
+  const lines = (calls) => calls.map((args) => args.slice(0, 3).join(' '));
+  let reopens = 0;
+  const flaky = fake({ 'pr reopen': () => { if (++reopens < 2) throw new Error('HTTP 502'); return ''; }, 'pr view': JSON.stringify({ state: 'CLOSED' }) });
+  const waits = [];
+  assert.deepEqual(restartCi(pr, runs, 'reopen', { config, run: flaky.run, wait: (ms) => waits.push(ms) }), { pr: 7, head: 'abc1234def56', step: 'reopen', runs: ['41'] });
+  assert.deepEqual(lines(flaky.calls), ['pr close 7', 'pr reopen 7', 'pr view 7', 'pr reopen 7', 'pr comment 7']);
+  assert.deepEqual(waits, [2000]);
+  const marker = flaky.calls.at(-1)[4];
+  assert.match(marker, /^<!-- operator:ci-restart abc1234def56 reopen -->\n.*more than 30 minutes/);
+  assert.equal(ciRestartStep({ ...pr, comments: [{ body: marker }] }, runs), 'owner');
+  // The forge applied the reopen before its answer failed: nothing is asked again.
+  const applied = fake({ 'pr reopen': () => { throw new Error('HTTP 502'); }, 'pr view': JSON.stringify({ state: 'OPEN' }) });
+  restartCi(pr, runs, 'reopen', { config, run: applied.run, wait: () => {} });
+  assert.deepEqual(lines(applied.calls), ['pr close 7', 'pr reopen 7', 'pr view 7', 'pr comment 7']);
+  // A close that fails records nothing, so the next pass tries the reopen again.
+  const refused = fake({ 'pr close': () => { throw new Error('HTTP 403'); } });
+  assert.throws(() => restartCi(pr, runs, 'reopen', { config, run: refused.run, wait: () => {} }), /403/);
+  assert.deepEqual(lines(refused.calls), ['pr close 7']);
+  // A reopen that keeps failing names the closed pull request and records nothing.
+  const stuck = fake({ 'pr reopen': () => { throw new Error('HTTP 502'); }, 'pr view': JSON.stringify({ state: 'CLOSED' }) });
+  assert.throws(() => restartCi(pr, runs, 'reopen', { config, run: stuck.run, wait: () => {} }), /#7 was closed and could not be reopened, so it is still closed/);
+  assert.equal(stuck.calls.filter((args) => args[1] === 'reopen').length, 3);
+  assert.equal(stuck.calls.some((args) => args[1] === 'comment'), false);
+  const owner = fake();
+  restartCi(pr, runs, 'owner', { config, run: owner.run });
+  assert.deepEqual(lines(owner.calls), ['pr comment 7']);
+  assert.throws(() => restartCi(pr, runs, 'rerun', { config, run: owner.run }), UsageError);
 });

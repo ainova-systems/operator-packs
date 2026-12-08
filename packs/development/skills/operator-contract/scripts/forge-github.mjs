@@ -387,36 +387,41 @@ export function ciRestartStep(pr, unscheduled) {
 }
 
 /**
- * Makes one restart step (`ciRestartStep`). Its marker comment is written first, so a step that fails
- * halfway is never made twice. A reopen is asked again up to three times, because a pull request left
- * closed drops out of the pipeline; it still failing is an error the caller reports. Closing runs
- * whatever the project does on close (a preview's cleanup, say), and reopening what it does on open;
- * the fresh runs supersede the stalled ones, which are left as they are.
+ * Makes one restart step (`ciRestartStep`) and then records it with its marker comment, so a marker
+ * names only a step that happened. A close that fails is an error and nothing is recorded, so the next
+ * pass tries again. A reopen is asked again up to three times, each time only while the pull request
+ * still reads closed, because one left closed drops out of the pipeline; it still failing is an error
+ * the caller reports, naming the closed pull request. Closing runs whatever the project does on close
+ * (a preview's cleanup, say), and reopening what it does on open; the fresh runs supersede the stalled
+ * ones, which are left as they are.
  */
 export function restartCi(pr, unscheduled, step, { config = operatorConfig(), run = gh, wait = pause } = {}) {
   const head = pr.headRefOid.slice(0, 12);
   const names = unscheduled.map((entry) => entry.workflowName).join(', ');
   const minutes = ciStallMinutes(config);
   let text;
-  if (step === 'reopen') text = `CI for ${head} waited more than ${minutes} minutes and the forge never gave it a job (${names}). The pipeline closes and reopens this pull request so the forge creates fresh runs.`;
+  if (step === 'reopen') text = `CI for ${head} waited more than ${minutes} minutes and the forge never gave it a job (${names}). The pipeline closed and reopened this pull request so the forge creates fresh runs.`;
   else if (step === 'owner') text = `CI for ${head} still never started after a reopen (${names}). The pipeline stops restarting it at this head; the forge's Actions queue needs a look.`;
   else throw new UsageError(`restartCi needs reopen or owner (got ${step})`);
-  run(['pr', 'comment', String(pr.number), '--body', `<!-- operator:ci-restart ${head} ${step} -->\n${text}`]);
   if (step === 'reopen') {
-    run(['pr', 'close', String(pr.number)]);
+    const number = String(pr.number);
+    run(['pr', 'close', number]);
     for (let tries = 1; ; tries += 1) {
       try {
-        run(['pr', 'reopen', String(pr.number)]);
+        run(['pr', 'reopen', number]);
         break;
       } catch (error) {
-        if (tries >= 3) throw new Error(`pull request #${pr.number} was closed and could not be reopened: ${String(error.stderr || error.message).trim()}`);
+        // A reopen the forge applied before its answer failed leaves nothing to ask again.
+        const state = (() => { try { return JSON.parse(run(['pr', 'view', number, '--json', 'state'])).state; } catch { return null; } })();
+        if (state === 'OPEN') break;
+        if (tries >= 3) throw new Error(`pull request #${number} was closed and could not be reopened, so it is still closed: ${String(error.stderr || error.message).trim()}`);
         wait(2000 * tries);
       }
     }
   }
+  run(['pr', 'comment', String(pr.number), '--body', `<!-- operator:ci-restart ${head} ${step} -->\n${text}`]);
   return { pr: pr.number, head, step, runs: unscheduled.map((entry) => String(entry.databaseId)) };
 }
-
 
 /** One deciding run's state in the contract, by the same conclusion classes `ciFromRuns` uses. */
 function runState(run) {

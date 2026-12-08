@@ -749,25 +749,35 @@ test('a never-started head is reopened first, then handed to the owner once, eac
   assert.equal(ciRestartStep(pr(['<!-- operator:ci-restart abc1234def56 reopen -->'], 'fff0000aaa111222'), runs), 'reopen');
 });
 
-test('restartCi records its marker first, then closes and reopens, asking the reopen again; owner only comments', () => {
+test('restartCi closes, reopens (asking again only while closed), then records its marker; owner only comments', () => {
   const pr = { number: 7, headRefOid: 'abc1234def567890' };
   const runs = [{ databaseId: 41, workflowName: 'build' }];
   const config = { ciWorkflows: ['build'], ciStallMinutes: 30 };
+  const lines = (calls) => calls.map((args) => args.slice(0, 3).join(' '));
   let reopens = 0;
-  const { run, calls } = fake({ 'pr reopen': () => { if (++reopens < 2) throw new Error('HTTP 502'); return ''; } });
+  const flaky = fake({ 'pr reopen': () => { if (++reopens < 2) throw new Error('HTTP 502'); return ''; }, 'pr view': JSON.stringify({ state: 'CLOSED' }) });
   const waits = [];
-  assert.deepEqual(restartCi(pr, runs, 'reopen', { config, run, wait: (ms) => waits.push(ms) }), { pr: 7, head: 'abc1234def56', step: 'reopen', runs: ['41'] });
-  assert.deepEqual(calls.map((args) => args.slice(0, 3).join(' ')), ['pr comment 7', 'pr close 7', 'pr reopen 7', 'pr reopen 7']);
+  assert.deepEqual(restartCi(pr, runs, 'reopen', { config, run: flaky.run, wait: (ms) => waits.push(ms) }), { pr: 7, head: 'abc1234def56', step: 'reopen', runs: ['41'] });
+  assert.deepEqual(lines(flaky.calls), ['pr close 7', 'pr reopen 7', 'pr view 7', 'pr reopen 7', 'pr comment 7']);
   assert.deepEqual(waits, [2000]);
-  assert.match(calls[0][4], /^<!-- operator:ci-restart abc1234def56 reopen -->\n.*more than 30 minutes/);
-  assert.equal(ciRestartStep({ ...pr, comments: [{ body: calls[0][4] }] }, runs), 'owner');
-  // A reopen that keeps failing is an error, after the marker, so the step is never made twice.
-  const stuck = fake({ 'pr reopen': () => { throw new Error('HTTP 502'); } });
-  assert.throws(() => restartCi(pr, runs, 'reopen', { config, run: stuck.run, wait: () => {} }), /could not be reopened/);
+  const marker = flaky.calls.at(-1)[4];
+  assert.match(marker, /^<!-- operator:ci-restart abc1234def56 reopen -->\n.*more than 30 minutes/);
+  assert.equal(ciRestartStep({ ...pr, comments: [{ body: marker }] }, runs), 'owner');
+  // The forge applied the reopen before its answer failed: nothing is asked again.
+  const applied = fake({ 'pr reopen': () => { throw new Error('HTTP 502'); }, 'pr view': JSON.stringify({ state: 'OPEN' }) });
+  restartCi(pr, runs, 'reopen', { config, run: applied.run, wait: () => {} });
+  assert.deepEqual(lines(applied.calls), ['pr close 7', 'pr reopen 7', 'pr view 7', 'pr comment 7']);
+  // A close that fails records nothing, so the next pass tries the reopen again.
+  const refused = fake({ 'pr close': () => { throw new Error('HTTP 403'); } });
+  assert.throws(() => restartCi(pr, runs, 'reopen', { config, run: refused.run, wait: () => {} }), /403/);
+  assert.deepEqual(lines(refused.calls), ['pr close 7']);
+  // A reopen that keeps failing names the closed pull request and records nothing.
+  const stuck = fake({ 'pr reopen': () => { throw new Error('HTTP 502'); }, 'pr view': JSON.stringify({ state: 'CLOSED' }) });
+  assert.throws(() => restartCi(pr, runs, 'reopen', { config, run: stuck.run, wait: () => {} }), /#7 was closed and could not be reopened, so it is still closed/);
   assert.equal(stuck.calls.filter((args) => args[1] === 'reopen').length, 3);
-  assert.equal(stuck.calls[0][1], 'comment');
+  assert.equal(stuck.calls.some((args) => args[1] === 'comment'), false);
   const owner = fake();
   restartCi(pr, runs, 'owner', { config, run: owner.run });
-  assert.deepEqual(owner.calls.map((args) => args.slice(0, 3).join(' ')), ['pr comment 7']);
+  assert.deepEqual(lines(owner.calls), ['pr comment 7']);
   assert.throws(() => restartCi(pr, runs, 'rerun', { config, run: owner.run }), UsageError);
 });

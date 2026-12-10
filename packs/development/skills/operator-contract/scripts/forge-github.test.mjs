@@ -503,7 +503,7 @@ test('gh stops a read the forge leaves unanswered and asks it again, and never s
 
   calls.length = 0;
   assert.throws(() => gh(['run', 'list'], { exec: hung(9), wait: () => {} }), /ETIMEDOUT/);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 2);
 
   calls.length = 0;
   assert.throws(() => gh(['pr', 'comment', '7', '--body', 'x'], { exec: hung(1), wait: () => {} }), /ETIMEDOUT/);
@@ -519,6 +519,14 @@ test('gh names a slow call on stderr, and a quick one not', () => {
   assert.deepEqual(said, []);
   run(12400);
   assert.deepEqual(said, ['gh run list --commit took 12s']);
+
+  // A failed call is timed too, and the pause before it is asked again is not part of it.
+  said.length = 0;
+  let at = 0;
+  let tries = 0;
+  const exec = () => { tries += 1; at += tries === 1 ? 9000 : 100; if (tries === 1) throw Object.assign(new Error('x'), { stderr: 'HTTP 502' }); return 'ok'; };
+  gh(['run', 'list'], { exec, now: () => at, wait: (ms) => { at += ms; }, warn: (line) => said.push(line) });
+  assert.deepEqual(said, []);
 });
 
 test('isRead tells reads from writes', () => {

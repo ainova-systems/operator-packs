@@ -127,8 +127,8 @@ const SLOW_CALL_MS = 10000;
 
 /**
  * The one place this layer starts `gh`; every reader and command takes a runner so tests inject one.
- * A read that meets a network fault, or that the forge leaves unanswered for `READ_TIMEOUT_MS`, is
- * asked again, up to three times; a write never is, and is never stopped, because it may have landed.
+ * A read that meets a network fault is asked again, up to three times, and one the forge leaves
+ * unanswered for `READ_TIMEOUT_MS` once; a write never is, and is never stopped: it may have landed.
  * The pause blocks the process, which suits these short CLI calls and not a long-lived importer.
  */
 export function gh(args, { exec = execFileSync, wait = pause, attempts = 3, now = Date.now, warn = console.error } = {}) {
@@ -136,15 +136,20 @@ export function gh(args, { exec = execFileSync, wait = pause, attempts = 3, now 
   const options = { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...(read ? { timeout: READ_TIMEOUT_MS, killSignal: 'SIGKILL' } : {}) };
   for (let attempt = 1; ; attempt += 1) {
     const started = now();
-    try {
-      return exec('gh', args, options);
-    } catch (error) {
-      const transient = error.code === 'ETIMEDOUT' || TRANSIENT.test(String(error.stderr ?? ''));
-      if (attempt >= attempts || !read || !transient) throw error;
-      wait(2000 * attempt);
-    } finally {
+    const reportSlow = () => {
       const took = now() - started;
       if (took >= SLOW_CALL_MS) warn(`gh ${args.slice(0, 3).join(' ')} took ${Math.round(took / 1000)}s`);
+    };
+    try {
+      const output = exec('gh', args, options);
+      reportSlow();
+      return output;
+    } catch (error) {
+      reportSlow();
+      const hung = error.code === 'ETIMEDOUT';
+      const transient = hung || TRANSIENT.test(String(error.stderr ?? ''));
+      if (attempt >= (hung ? Math.min(attempts, 2) : attempts) || !read || !transient) throw error;
+      wait(2000 * attempt);
     }
   }
 }

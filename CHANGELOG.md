@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.1] - 2026-12-10
+
+A forge call that never answers no longer uses up a discovery run.
+
 ### Fixed
 
 - The forge script stops a read the forge leaves unanswered for 30 seconds and asks it once more, so one hung read no longer uses up a whole discovery; a call slower than 10 seconds is named on stderr.

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The forge script stops a read the forge leaves unanswered for 30 seconds and asks it again, so one hung call no longer uses up a whole discovery; a call slower than 10 seconds is named on stderr.
+
 ## [0.22.0] - 2026-12-08
 
 A pull request whose CI never starts is restarted instead of waiting for good.

@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { authorRole, checkOperatorConfig, checks, ciFromRuns, ciRestartStep, claim, closeIssue, closesOf, CLOSING_SEARCH_CAP, closingPullRequests, comment, commentIssue, createPr, draftPr, editPr, events, execute, factor, FLAGS, gh, isRead, issueTrust, listIssues, listPrs, merge, normalizeIssue, normalizePr, notes, prBody, prFiles, readInlineReviews, readPullRequests, readRole, readUnresolvedThreads, readyPr, repositoryOf, resolveThread, restartCi, stalledRuns, threads, unscheduledRuns, UsageError, viewIssue, viewPr } from './forge-github.mjs';
+import { READ_TIMEOUT_MS, authorRole, checkOperatorConfig, checks, ciFromRuns, ciRestartStep, claim, closeIssue, closesOf, CLOSING_SEARCH_CAP, closingPullRequests, comment, commentIssue, createPr, draftPr, editPr, events, execute, factor, FLAGS, gh, isRead, issueTrust, listIssues, listPrs, merge, normalizeIssue, normalizePr, notes, prBody, prFiles, readInlineReviews, readPullRequests, readRole, readUnresolvedThreads, readyPr, repositoryOf, resolveThread, restartCi, stalledRuns, threads, unscheduledRuns, UsageError, viewIssue, viewPr } from './forge-github.mjs';
 import { issueCandidates, issueCleanup } from './discovery-contract.mjs';
 import { assertShape } from './forge-contract.mjs';
 
@@ -488,6 +488,37 @@ test('gh asks a read again after a network fault, and never repeats a write', ()
   const answer = flaky(1, 'GraphQL: Could not resolve to a PullRequest');
   assert.throws(() => gh(['pr', 'view', '7'], { exec: answer.exec, wait }));
   assert.equal(answer.calls.length, 1);
+});
+
+test('gh stops a read the forge leaves unanswered and asks it again, and never stops a write', () => {
+  const calls = [];
+  const hung = (failures) => (_bin, args, options) => {
+    calls.push(options);
+    if (calls.length <= failures) throw Object.assign(new Error('spawnSync gh ETIMEDOUT'), { code: 'ETIMEDOUT', stderr: '' });
+    return 'ok';
+  };
+  assert.equal(gh(['run', 'list', '--commit', 'abc'], { exec: hung(1), wait: () => {} }), 'ok');
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every((options) => options.timeout === READ_TIMEOUT_MS && options.killSignal === 'SIGKILL'));
+
+  calls.length = 0;
+  assert.throws(() => gh(['run', 'list'], { exec: hung(9), wait: () => {} }), /ETIMEDOUT/);
+  assert.equal(calls.length, 3);
+
+  calls.length = 0;
+  assert.throws(() => gh(['pr', 'comment', '7', '--body', 'x'], { exec: hung(1), wait: () => {} }), /ETIMEDOUT/);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].timeout, undefined);
+});
+
+test('gh names a slow call on stderr, and a quick one not', () => {
+  const said = [];
+  const clock = (ms) => { let at = 0; return () => { at += ms; return at; }; };
+  const run = (ms) => gh(['run', 'list', '--commit', 'abc'], { exec: () => 'ok', now: clock(ms), warn: (line) => said.push(line) });
+  run(900);
+  assert.deepEqual(said, []);
+  run(12400);
+  assert.deepEqual(said, ['gh run list --commit took 12s']);
 });
 
 test('isRead tells reads from writes', () => {

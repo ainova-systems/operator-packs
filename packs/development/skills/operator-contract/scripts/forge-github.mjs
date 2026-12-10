@@ -120,17 +120,35 @@ export function isRead(args) {
 
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
+/** How long one read may take before it is stopped and asked again. */
+export const READ_TIMEOUT_MS = 30000;
+// A call this slow is named on stderr, so a run that ran out of time shows what it waited for.
+const SLOW_CALL_MS = 10000;
+
 /**
  * The one place this layer starts `gh`; every reader and command takes a runner so tests inject one.
- * A read that meets a network fault is asked again, up to three times; a write never is. The pause
- * blocks the process, which suits these short CLI calls and not a long-lived importer.
+ * A read that meets a network fault is asked again, up to three times, and one the forge leaves
+ * unanswered for `READ_TIMEOUT_MS` once; a write never is, and is never stopped: it may have landed.
+ * The pause blocks the process, which suits these short CLI calls and not a long-lived importer.
  */
-export function gh(args, { exec = execFileSync, wait = pause, attempts = 3 } = {}) {
+export function gh(args, { exec = execFileSync, wait = pause, attempts = 3, now = Date.now, warn = console.error } = {}) {
+  const read = isRead(args);
+  const options = { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...(read ? { timeout: READ_TIMEOUT_MS, killSignal: 'SIGKILL' } : {}) };
   for (let attempt = 1; ; attempt += 1) {
+    const started = now();
+    const reportSlow = () => {
+      const took = now() - started;
+      if (took >= SLOW_CALL_MS) warn(`gh ${args.slice(0, 3).join(' ')} took ${Math.round(took / 1000)}s`);
+    };
     try {
-      return exec('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+      const output = exec('gh', args, options);
+      reportSlow();
+      return output;
     } catch (error) {
-      if (attempt >= attempts || !isRead(args) || !TRANSIENT.test(String(error.stderr ?? ''))) throw error;
+      reportSlow();
+      const hung = error.code === 'ETIMEDOUT';
+      const transient = hung || TRANSIENT.test(String(error.stderr ?? ''));
+      if (attempt >= (hung ? Math.min(attempts, 2) : attempts) || !read || !transient) throw error;
       wait(2000 * attempt);
     }
   }

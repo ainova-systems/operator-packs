@@ -61,5 +61,7 @@ is the one most often unavailable, takes `retries: 4`. A retried run re-reads th
   review's `retries`.
 - `kind: interactive` with `placement: herdr` lets the owner attend a session in a terminal tab;
   `kind: agent` runs headless. The example uses `agent` so it validates without herdr.
+- With `operator_config` `manualSlots`: those slots join the pool of the delivery slots, so every
+  phase of a pull request bound to one runs there; discovery alone keeps intake out of them.
 - With the clarification pack: a pool of the slots `operator_config` `clarifySlots` names, and a
   `clarify` operation in it (commented out in the example).

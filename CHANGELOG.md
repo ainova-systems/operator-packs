@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-10
+
+A task the owner starts by hand can be handed to the runtime and finished in the same checkout.
+
 ### Added
 
 - `operator-finalize-manual`: run by hand in a manual slot (`operator_config` `manualSlots`), it opens or reuses the task's pull request, binds it to that slot and puts it in the queue milestone; the runtime then runs every phase there until it merges or closes.

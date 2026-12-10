@@ -25,11 +25,14 @@ the merge on the owner's accept all run in that slot. The session ends at the ha
 1. **Check the slot.** `<slot>` is the checkout's own name. It must be one of `operator_config`
    `manualSlots`; otherwise stop and name the manual slots. It must be free: no open pull request
    in a pipeline milestone has it as its slot (`operator-contract` > The slot stays with its pull
-   request); otherwise stop and name that pull request. A manual slot holds one task until its pull
-   request merges or closes.
+   request), the checked-out branch's own pull request excepted, so a retry recovers its own work;
+   otherwise stop and name that pull request. A manual slot holds one task until its pull request
+   merges or closes.
 2. **Settle the task with the owner.** Take the task as the owner states it and ask now, while the
    owner is here, what is unclear, one question at a time. Write it as a queue item reads: what the
-   owner wants, why, and what they expect to observe. Never widen it.
+   owner wants, why, and what they expect to observe. Never widen it. A task that is a queue item
+   (profile `flow_queue`, or a queue issue) is linked as intake links it, so intake's conflict gate
+   sees it represented and never takes it into another slot.
 3. **Open the pull request.**
    - On the integration branch (profile `integration_branch`): uncommitted changes stop the run
      and are named. Otherwise run profile `sync_base_skill` (default `git-to-base`), create
@@ -43,11 +46,16 @@ the merge on the owner's accept all run in that slot. The session ends at the ha
      whenever `operator_config` sets `readyLimit`, or reuse the one already open for the branch. The
      body carries the task from step 2, verification steps from what the owner expects to observe,
      and what the branch already does; it claims no passing gates.
+   - A reused pull request must be OPEN, without `owner:onhold`, `owner:cancelled` or
+     `owner:rejected`, and without another run's `ai:processing` (the contract's HELD report). In a
+     pipeline milestone, its slot must be `<slot>` or none: a pull request another slot holds stays
+     there, and the run stops naming that slot.
 4. **Bind and hand over.** Unless the branch names the slot (`<prefix><slot>-<slug>`) or the pull
    request's latest slot comment does, post one comment (`forge_cli comment`) saying the owner started
    it by hand in `<slot>`, whose last lines are `<!-- operator:slot <slot> -->` and the note marker.
    Re-read the pull request, claim it under the contract, then one edit sets the queue milestone and
-   removes `ai:processing`, also removing a terminal state label an earlier run left. When
+   removes `ai:processing`, also removing a terminal state label an earlier run left and
+   `labels.accepted`: an acceptance given before the hand-over is not one for the runtime's work. When
    `readyLimit` is set and the pull request is ready, `forge_cli pr draft <n>`: QA capacity comes only
    from `operator-verify`'s admission.
 5. **Report and stop.** Name the pull request and the slot, say that the runtime plans it next and

@@ -22,6 +22,7 @@
   },
   "allowedAuthors": ["OWNER", "MEMBER", "COLLABORATOR"],
   "slots": ["d1", "d2", "d3"],
+  "manualSlots": ["m1"],
   "clarifySlots": ["d4"],
   "clarifyCandidates": 5,
   "readyLimit": 6,

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `operator-finalize-manual`: run by hand in a manual slot (`operator_config` `manualSlots`), it opens or reuses the task's pull request, binds it to that slot and puts it in the queue milestone; the runtime then runs every phase there until it merges or closes.
+- `operator_config` `manualSlots`: slots intake never fills, whose pull requests run every phase like any slot's; the forge script refuses a manual slot that is also a delivery or clarification slot.
+
+**Updating:** list the manual slots in `manualSlots` and in the pool the delivery operations run in; the project's discovery binds a pull request to a manual slot like to any slot and keeps intake and hand-offs out of them.
+
 ## [0.22.1] - 2026-12-10
 
 A forge call that never answers no longer uses up a discovery run.

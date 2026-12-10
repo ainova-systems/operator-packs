@@ -92,6 +92,13 @@ export function checkOperatorConfig(config, source = 'operator configuration') {
   }
   if ((config.clarifySlots ?? []).length > 0 && !config.milestones.clarification) missing('milestones.clarification');
   for (const key of ['allowedAuthors', 'slots']) if (!Array.isArray(config[key]) || config[key].length === 0) missing(key);
+  // A manual slot is never a delivery or clarification slot: intake would fill the owner's own checkout.
+  if (config.manualSlots !== undefined) {
+    const others = [...config.slots, ...(config.clarifySlots ?? [])];
+    if (!Array.isArray(config.manualSlots) || config.manualSlots.some((slot) => typeof slot !== 'string' || slot === '' || others.includes(slot))) {
+      throw new UsageError(`${source}: manualSlots must list slot names that are in neither slots nor clarifySlots (references/operator-config.md)`);
+    }
+  }
   if (config.issues !== undefined) {
     if (typeof config.issues?.source !== 'string' || config.issues.source === '') missing('issues.source');
     // Without a label every open issue is listed, and only its author's association can trust it.

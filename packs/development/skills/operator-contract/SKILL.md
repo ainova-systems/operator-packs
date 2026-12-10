@@ -164,8 +164,8 @@ sends it to the operation named there, which returns it to `development`.
   `<!-- operator:slot <slot> -->` comment names, else the one its branch names
   (`<prefix><slot>-<slug>`), from intake until it merges or closes; it holds that slot meanwhile. A
   slot comment counts only when it also carries the note marker and names one of `operator_config`
-  `slots`. Only an adoption writes that
-  comment (`operator-intake`): the platform closes a pull request whose head branch is renamed, so
+  `slots` or `manualSlots`. Only an adoption (`operator-intake`) or a hand-over from a manual slot
+  (`operator-finalize-manual`) writes that comment: the platform closes a pull request whose head branch is renamed, so
   an adopted branch keeps its name. Every run of it works there,
   the review included, and leaves the slot on the PR branch. Work a run could not verify and push
   stays there, committed and not pushed; a `failed` run says the work is kept in the slot. Every run

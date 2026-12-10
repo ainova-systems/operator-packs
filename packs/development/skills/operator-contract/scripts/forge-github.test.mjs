@@ -359,6 +359,8 @@ test('the example configuration is complete, and a missing required key is refus
   assert.throws(() => checkOperatorConfig(without((c) => delete c.milestones.codeReview)), /missing required key milestones\.codeReview/);
   assert.throws(() => checkOperatorConfig(without((c) => delete c.milestones.clarification)), /missing required key milestones\.clarification/);
   assert.throws(() => checkOperatorConfig(without((c) => { c.slots = []; })), /missing required key slots/);
+  assert.throws(() => checkOperatorConfig(without((c) => { c.manualSlots = ['d1']; })), /manualSlots must list slot names/);
+  assert.throws(() => checkOperatorConfig(without((c) => { c.manualSlots = 'm1'; })), /manualSlots must list slot names/);
   const path = join(CONFIG_DIR, 'incomplete.json');
   writeFileSync(path, JSON.stringify(without((c) => delete c.allowedAuthors)));
   const usage = cli(['claim', 'take', '7'], { env: { ...process.env, OPERATOR_CONFIG: path } });

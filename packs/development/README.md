@@ -30,6 +30,7 @@ queue item in one session instead of phase by phase.
 |---|---|---|
 | `operator-contract` | - | the run contract every phase skill loads first |
 | `operator-intake` | the work queue, a queue issue, or a handed-off pull request → `queue` (In Queue) | a queue item has its pull request, or the handed-off one sits in a slot |
+| `operator-finalize-manual` | a task the owner started in a manual slot → `queue` (In Queue), run by hand | its pull request sits in the queue milestone, bound to that slot |
 | `operator-plan` | `queue` (In Queue) | the plan and its verification steps are committed |
 | `operator-implement` | `development` (Development) | a pushed head goes to review; the plan is complete, the head is reviewed and CI is green |
 | `operator-review` | `codeReview` (Code Review) | the runtime's review is posted: findings return it to Development, a clean review of a finished head sends it to Verification (runtime only) |
@@ -132,6 +133,9 @@ Queue items waiting on an owner decision are settled by the separate clarificati
 - **Hands a pull request to the pipeline** with the `operator_config` `labels.handoff` label: the
   next free slot adopts it ahead of every queue item, plan revises its scope from what it already
   carries, and it follows the regular flow from there.
+- **Starts a task by hand** in a manual slot (`operator_config` `manualSlots`) and runs
+  `/operator-finalize-manual` there: the pull request stays in that slot, and the runtime runs every
+  phase of it there until it merges or closes. One task per manual slot at a time.
 - **Answers questions** in the PR conversation; discovery resumes the asking skill.
 - **Answers a spent round budget**: a pull request whose rounds ran out carries `ai:manual` and an
   `## Outcome - MANUAL` report; a comment after it sends it back to implementation with a new budget

@@ -32,7 +32,7 @@ description: Project profile keys the operator packs' skills read, with their de
 > points every key it uses at its own equivalent.
 
 - commit_skill: none                 <!-- commit and push; none = git-commit-push -->
-- open_pr_skill: none                <!-- open a pull request (operator-intake, operator-clarify); none = git-open-pr -->
+- open_pr_skill: none                <!-- open a pull request (operator-intake, operator-finalize-manual, operator-clarify); none = git-open-pr -->
 - review_skill: none                 <!-- the review stage; none = git-review-pr -->
 - verify_skill: none                 <!-- the verification stage; none = git-verify-pr -->
 - threads_skill: none                <!-- answer and resolve review threads; none = the Threads procedure of git-complete-pr -->

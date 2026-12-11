@@ -110,7 +110,7 @@ export function checkOperatorConfig(config, source = 'operator configuration') {
 // A network fault between this host and the forge, a server error of the forge or its gateway, an answer that is not JSON,
 // or a 401 the forge gives a valid token for one call.
 const TRANSIENT = new RegExp([
-  'connection reset by peer', 'TLS handshake timeout', 'i/o timeout', 'unexpected EOF', 'connection refused', 'no such host', 'HTTP (?:401|5\\d\\d)',
+  'connection reset by peer', 'TLS handshake timeout', 'i/o timeout', 'unexpected EOF', 'connection refused', 'no such host', 'HTTP (?:401|5\\d\\d)', 'non-200 OK status code: 5\\d\\d',
   'Something went wrong while executing your query',
   "invalid character '.+' (?:in literal|looking for beginning of value)", 'unexpected end of JSON input',
 ].join('|'), 'i');

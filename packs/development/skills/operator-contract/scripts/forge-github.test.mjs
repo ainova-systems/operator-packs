@@ -458,7 +458,7 @@ test('gh asks a read again after a network fault, and never repeats a write', ()
   }
 
   // Any server error of the forge is asked again, over HTTP or inside a GraphQL answer; a client error is not.
-  for (const stderr of ['failed to get runs: HTTP 500 (https://api.example.com/repos/o/r/actions/workflows?page=1&per_page=100)\n', 'gh: Server Error (HTTP 503)\n', 'GraphQL: Something went wrong while executing your query on 2026-01-01T00:00:00Z.\n']) {
+  for (const stderr of ['failed to get runs: HTTP 500 (https://api.example.com/repos/o/r/actions/workflows?page=1&per_page=100)\n', 'gh: Server Error (HTTP 503)\n', 'non-200 OK status code: 504 Gateway Timeout body: "<!DOCTYPE html>"\n', 'GraphQL: Something went wrong while executing your query on 2026-01-01T00:00:00Z.\n']) {
     const broken = flaky(1, stderr);
     assert.equal(gh(['run', 'list', '--commit', 'abc'], { exec: broken.exec, wait: () => {} }), 'ok', stderr);
     assert.equal(broken.calls.length, 2);

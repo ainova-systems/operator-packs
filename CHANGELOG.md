@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.1] - 2026-12-11
+
+A gateway error from the forge no longer fails a discovery run.
+
 ### Fixed
 
 - The forge script asks a read again when the forge answers a GraphQL page with a gateway error (`non-200 OK status code: 504`); only the `HTTP 504` wording of the same error was retried.

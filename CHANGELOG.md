@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The forge script asks a read again when the forge answers a GraphQL page with a gateway error (`non-200 OK status code: 504`); only the `HTTP 504` wording of the same error was retried.
+
 ## [0.23.0] - 2026-12-10
 
 A task the owner starts by hand can be handed to the runtime and finished in the same checkout.

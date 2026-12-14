@@ -3,11 +3,13 @@ import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { heldClaim, heldComment, heldMarker, quote } from './held-claim.mjs';
+import { QUOTE_LIMIT, heldClaim, heldComment, heldMarker, quote } from './held-claim.mjs';
 
 const config = { labels: { processing: 'ai:processing', question: 'owner:question' }, heldClaimMinutes: 60 };
 const SINCE = '2026-12-10T20:48:22Z';
 const NOW = new Date('2026-12-10T22:00:00Z');
+
+const note = (body, createdAt, extra = {}) => ({ body: `${body}\n<!-- operator:note -->`, createdAt, url: 'u', authorRole: 'owner', ...extra });
 
 function world({ labels = ['ai:processing'], state = 'open', events = [{ event: 'labeled', label: 'ai:processing', createdAt: SINCE }], notes = [], activity = {} } = {}) {
   const calls = [];
@@ -58,15 +60,15 @@ test('nothing is asked for a claim that is gone, retaken recently, already asked
   assert.match((await run(world({ state: 'merged' }))).message, /is merged/);
   const retaken = world({ events: [{ event: 'labeled', label: 'ai:processing', createdAt: SINCE }, { event: 'unlabeled', label: 'ai:processing', createdAt: '2026-12-10T21:20:00Z' }, { event: 'labeled', label: 'ai:processing', createdAt: '2026-12-10T21:30:00Z' }] });
   assert.match((await run(retaken)).message, /stands only 30 min/);
-  const asked = world({ notes: [{ body: `asked\n<!-- operator:held ${SINCE} -->`, createdAt: '2026-12-10T21:49:00Z', url: 'u' }] });
-  assert.match((await run(asked)).message, /already asked about this claim \(u\)/);
+  const asked = world({ labels: ['ai:processing', 'owner:question'], notes: [note(`asked\n<!-- operator:held ${SINCE} -->`, '2026-12-10T21:49:00Z')] });
+  assert.match((await run(asked)).message, /was asked about this claim \(u\) and nothing has worked in slot a2 since/);
   for (const w of [retaken, asked]) assert.equal(w.posted.length, 0);
 });
 
 test('a question about an earlier claim does not count for a claim taken after it', async () => {
   const w = world({
     events: [{ event: 'labeled', label: 'ai:processing', createdAt: '2026-12-10T19:00:00Z' }, { event: 'labeled', label: 'ai:processing', createdAt: '2026-12-10T20:48:22Z' }],
-    notes: [{ body: '<!-- operator:held 2026-12-10T19:00:00Z -->', createdAt: '2026-12-10T20:10:00Z', url: 'old' }],
+    notes: [note('<!-- operator:held 2026-12-10T19:00:00Z -->', '2026-12-10T20:10:00Z')],
   });
   assert.equal((await run(w)).status, 'done');
 });
@@ -77,6 +79,68 @@ test('a session at a dialog is named, and a message cannot fake a marker or ment
   assert.equal(heldMarker(body).since, SINCE, 'only the real marker reads as one');
   assert.match(body, /> ping @​owner/);
   assert.equal(quote('a\n\nb'), '> a\n>\n> b');
+});
+
+test('a marker anyone could paste is not the pipeline\'s question, and a half-done ask is completed', async () => {
+  const pasted = world({ notes: [{ body: `<!-- operator:held ${SINCE} -->`, createdAt: '2026-12-10T21:00:00Z', url: 'x', authorRole: 'owner' }, note(`<!-- operator:held ${SINCE} -->`, '2026-12-10T21:00:00Z', { authorRole: 'other' })], activity: { lastActivityAt: '2026-12-10T20:50:00Z' } });
+  assert.equal((await run(pasted)).status, 'done', 'without the note marker, or from an outsider, it does not silence the ask');
+  const half = world({ notes: [note(`<!-- operator:held ${SINCE} -->`, '2026-12-10T21:50:00Z')] });
+  const completed = await run(half);
+  assert.equal(completed.status, 'done');
+  assert.match(completed.message, /added owner:question/);
+  assert.ok(half.calls.includes('pr edit 2422 --add-label owner:question'));
+  assert.equal(half.posted.length, 0);
+});
+
+test('an answer on the pull request sends the prepared phase only while the slot stayed quiet since the question', async () => {
+  const askedAt = '2026-12-10T21:50:00Z';
+  const then = { operation: 'implement', subject: 'pr-2422', key: 'implement:x:held-h1', input: { pr: 2422, heldClaim: 'u', reply: 'r' }, member: 'a2' };
+  const answer = { heldCommentAt: askedAt, reply: 'r', then };
+  const notes = [note(`<!-- operator:held ${SINCE} -->`, askedAt)];
+  const late = new Date('2026-12-14T21:55:00Z');
+  const quiet = world({ labels: ['ai:processing', 'owner:question'], notes, activity: { lastActivityAt: '2026-12-10T20:50:00Z' } });
+  const sent = await heldClaim({ input: { pr: 2422, since: SINCE, ...answer }, member: 'a2', config, forge: quiet.forge, activity: quiet.activity, comment: quiet.comment, now: late });
+  assert.equal(sent.status, 'done');
+  assert.deepEqual(sent.next, [then]);
+  assert.equal(quiet.posted.length, 0);
+  // The session went on after the question - answered in its terminal: no takeover, and while it wrote
+  // recently nothing is asked either.
+  const wentOn = world({ labels: ['ai:processing', 'owner:question'], notes, activity: { lastActivityAt: '2026-12-14T21:30:00Z' } });
+  const left = await heldClaim({ input: { pr: 2422, since: SINCE, ...answer }, member: 'a2', config, forge: wentOn.forge, activity: wentOn.activity, comment: wentOn.comment, now: late });
+  assert.equal(left.status, 'noop');
+  assert.equal(left.next, undefined);
+  assert.match(left.message, /wrote 25 min ago/);
+  // Stopped again for the whole period after going on: the owner is asked anew.
+  const stoppedAgain = world({ labels: ['ai:processing', 'owner:question'], notes, activity: { lastActivityAt: '2026-12-14T20:00:00Z', lastMessage: 'Next question?' } });
+  const again = await heldClaim({ input: { pr: 2422, since: SINCE }, member: 'a2', config, forge: stoppedAgain.forge, activity: stoppedAgain.activity, comment: stoppedAgain.comment, now: late });
+  assert.equal(again.status, 'done');
+  assert.match(stoppedAgain.posted[0], /> Next question\?/);
+  // An answer to an older held comment does not send the phase.
+  const stale = world({ labels: ['ai:processing', 'owner:question'], notes, activity: { lastActivityAt: '2026-12-10T20:50:00Z' } });
+  const old = await heldClaim({ input: { pr: 2422, since: SINCE, ...answer, heldCommentAt: '2026-12-10T21:00:00Z' }, member: 'a2', config, forge: stale.forge, activity: stale.activity, comment: stale.comment, now: late });
+  assert.equal(old.next, undefined);
+});
+
+test('without herdr only a session\'s own writes are evidence', async () => {
+  const blind = world({ activity: { herdr: false, live: null } });
+  assert.match((await run(blind)).message, /herdr did not answer/);
+  const old = world({ activity: { herdr: false, live: null, lastActivityAt: '2026-12-10T20:50:00.123Z' } });
+  assert.equal((await run(old)).status, 'done');
+  assert.equal(blind.posted.length, 0);
+});
+
+test('a bad heldClaimMinutes fails without a retry', async () => {
+  for (const minutes of [0, -5, '60']) {
+    const result = await run(world(), { minutes });
+    assert.equal(result.status, 'failed');
+    assert.equal(result.failure.retryable, false);
+  }
+});
+
+test('a long message is quoted by its end only', () => {
+  const quoted = quote(`${'x'.repeat(QUOTE_LIMIT * 2)}\nthe question?`);
+  assert.ok(quoted.startsWith('> …') && quoted.endsWith('the question?'));
+  assert.ok(quoted.length < QUOTE_LIMIT + 20);
 });
 
 test('the script answers --describe with its contract', () => {

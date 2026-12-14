@@ -28,7 +28,8 @@ workflows:
       discover: { kind: script, command: '<the discovery command>', timeout: 3m, exclusive: true }
       # A claim no runtime run holds (discovery-contract.md > Held claims): read-only in the pull request's
       # slot, on its host. The script sits beside the forge script in the installed pack; the path is the
-      # control checkout's, since a slot's branch may predate it.
+      # control checkout's - the runtime sets OPERATOR_MANIFEST to the manifest's absolute path - since a
+      # slot's branch may predate it; `validate --describe` runs it in the manifest's directory.
       held-claim: { kind: script, command: 'd="$(dirname "${OPERATOR_MANIFEST:-operator.yaml}")"; OPERATOR_CONFIG="$d/<operator_config>" node "$d/<the installed operator-contract skill>/scripts/held-claim.mjs"', pool: development-slot, access: read, timeout: 5m, notify: [done] }
       # Each phase names one skill; the runtime's default prompt passes it the input and result paths.
       # A phase with `fallback: codex` cannot pass --effort (runtime-manifest.md > Model and effort).

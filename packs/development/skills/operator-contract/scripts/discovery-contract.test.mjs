@@ -27,7 +27,9 @@ test('a discovery that judges a job live only under its pull request subject fai
 
 // The rule as discovery-contract.md > Held claims states it.
 const held = ({ subject, claimed, record, labeledAt, jobs, now, minutes, held: comment, answeredAt }) => {
-  if (!claimed || record?.job || jobs.some((job) => job.subject === subject)) return null;
+  if (!claimed) return null;
+  if (record?.job && Date.parse(labeledAt) <= Date.parse(record.at) + 5000) return null;
+  if (jobs.some((job) => job.subject === subject && ['queued', 'running'].includes(job.status))) return null;
   if (comment && Date.parse(comment.since) === Date.parse(labeledAt)) return answeredAt && Date.parse(answeredAt) > Date.parse(comment.at) ? 'answered' : 'asked';
   return Date.parse(now) - Date.parse(labeledAt) >= minutes * 60_000 ? 'ask' : 'wait';
 };
@@ -37,7 +39,7 @@ test('the held-claim cases pass the rule as stated', () => {
 });
 
 test('a discovery that counts a held comment about an earlier claim fails that case by name', () => {
-  const anyComment = (input) => (input.held ? (input.answeredAt ? 'answered' : 'asked') : held(input));
+  const anyComment = (input) => (input.held ? (input.answeredAt && Date.parse(input.answeredAt) > Date.parse(input.held.at) ? 'answered' : 'asked') : held(input));
   assert.throws(() => assertHeldClaims(anyComment), /about an earlier claim does not count/);
 });
 

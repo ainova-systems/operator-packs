@@ -11,7 +11,8 @@
 // which takes the claim over (operator-contract > Holding a pull request).
 //
 // Contract 1 script: `--describe` answers {"contract": 1}; otherwise it reads $OPERATOR_INPUT and
-// writes $OPERATOR_RESULT. Input: `pr`, `since` (when `processing` was applied), `minutes`.
+// writes $OPERATOR_RESULT. Input: `pr`, `since` (when `processing` was applied), `minutes`; for an
+// answered held comment also `heldCommentAt` (when it was posted), `reply` and `then` (the phase request).
 
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -22,16 +23,26 @@ import { operatorConfig } from './forge-github.mjs';
 
 export const HELD_MARKER = 'operator:held';
 const NOTE = '<!-- operator:note -->';
-const DEFAULT_MINUTES = 60;
+export const HELD_CLAIM_MINUTES = 60;
+/** The quoted message keeps its end, where a question is; the session's text is published, so briefly. */
+export const QUOTE_LIMIT = 1500;
 const FORGE = join(dirname(fileURLToPath(import.meta.url)), 'forge-github.mjs');
 
-/** The held marker of a comment, `{ since }`, or null. */
+const ms = (iso) => Date.parse(iso ?? '');
+
+/** The held marker of a comment the pipeline wrote (it also carries the note marker), `{ since }`, or null. */
 export function heldMarker(body) {
-  const match = new RegExp(`<!-- ${HELD_MARKER} (\\S+) -->`).exec(body ?? '');
-  return match ? { since: match[1] } : null;
+  const text = body ?? '';
+  const match = new RegExp(`<!-- ${HELD_MARKER} (\\S+) -->`).exec(text);
+  return match && text.includes(NOTE) ? { since: match[1] } : null;
 }
 
-const minutesBetween = (from, to) => Math.floor((Date.parse(to) - Date.parse(from)) / 60_000);
+/** The pipeline's newest held comment about the claim applied at `since`, or undefined. */
+export function heldCommentFor(notes, since) {
+  return notes.filter((note) => ['owner', 'member'].includes(note.authorRole) && ms(heldMarker(note.body)?.since) === ms(since)).sort((a, b) => ms(a.createdAt) - ms(b.createdAt)).at(-1);
+}
+
+const minutesBetween = (from, to) => Math.floor((ms(to) - ms(from)) / 60_000);
 
 function duration(minutes) {
   const h = Math.floor(minutes / 60);
@@ -41,17 +52,18 @@ function duration(minutes) {
 
 const utc = (iso) => `${new Date(iso).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 
-/** A message quoted so that nothing in it reads as a marker, a mention or the end of the quote. */
+/** A message quoted so that nothing in it reads as a marker, a mention or the end of the quote; its end is kept. */
 export function quote(text) {
-  return text
+  const kept = text.length > QUOTE_LIMIT ? `…${text.slice(-QUOTE_LIMIT)}` : text;
+  return kept
     .replaceAll('<!--', '&lt;!--')
     .replace(/@(?=[A-Za-z0-9])/g, '@​')
-    .split('\n')
+    .split(/\r?\n/)
     .map((line) => `> ${line}`.trimEnd())
     .join('\n');
 }
 
-/** The owner question for a held claim (an artifact: English, no host or path). */
+/** The owner question for a held claim. */
 export function heldComment({ since, member, idleMinutes, activity, label }) {
   const blocked = activity.panes.filter((pane) => pane.status === 'blocked');
   const lines = [
@@ -75,24 +87,46 @@ export function heldComment({ since, member, idleMinutes, activity, label }) {
 /**
  * Decides and acts for one held claim. `forge(args)` answers the forge script's JSON, `activity()`
  * the slot's `operator activity --json`, `comment(body)` posts and answers `{ url }`.
+ *
+ * The slot is quiet when no pane there works and no session wrote since the last thing that happened -
+ * the label, or the newest held comment. A quiet slot with an answered comment (`input.reply`, posted
+ * after it) asks for the phase discovery prepared (`input.then`), which takes the claim over. A slot
+ * whose session went on after the comment was answered in its terminal; once it stops again for the
+ * whole period, the owner is asked anew.
  */
 export async function heldClaim({ input, member, config, forge, activity, comment, now = new Date() }) {
   const n = input.pr;
   const labels = config.labels;
-  const minutes = input.minutes ?? config.heldClaimMinutes ?? DEFAULT_MINUTES;
+  const minutes = input.minutes ?? config.heldClaimMinutes ?? HELD_CLAIM_MINUTES;
+  if (typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes <= 0) {
+    return { status: 'failed', failure: { reason: `heldClaimMinutes must be a positive number of minutes (got ${JSON.stringify(minutes)})`, retryable: false } };
+  }
   const pr = forge(['pr', 'view', String(n)]);
   if (pr.state !== 'open') return { status: 'noop', message: `#${n} is ${pr.state}` };
   if (!pr.labels.includes(labels.processing)) return { status: 'noop', message: `#${n} no longer carries ${labels.processing}` };
   // The claim discovery saw may have been taken again since: the newest application is the one judged.
-  const since = forge(['events', String(n)]).filter((e) => e.event === 'labeled' && e.label === labels.processing).map((e) => e.createdAt).sort().at(-1) ?? input.since;
+  const applied = forge(['events', String(n)]).filter((e) => e.event === 'labeled' && e.label === labels.processing).map((e) => e.createdAt);
+  const since = applied.sort((a, b) => ms(a) - ms(b)).at(-1) ?? input.since;
   if (!since) return { status: 'noop', message: `#${n}: when ${labels.processing} was applied is unknown` };
-  const asked = forge(['notes', String(n)]).find((note) => heldMarker(note.body) && Date.parse(note.createdAt) >= Date.parse(since));
-  if (asked) return { status: 'noop', message: `#${n}: the owner was already asked about this claim (${asked.url})` };
   const at = now.toISOString();
   if (minutesBetween(since, at) < minutes) return { status: 'noop', message: `#${n}: ${labels.processing} stands only ${duration(minutesBetween(since, at))}` };
+  const asked = heldCommentFor(forge(['notes', String(n)]), since);
   const seen = activity();
   if (seen.live) return { status: 'noop', message: `#${n}: a session works in slot ${member} (${seen.panes.filter((p) => p.status === 'working').map((p) => p.pane).join(', ')})` };
-  const lastAt = [seen.lastActivityAt, since].filter(Boolean).sort().at(-1);
+  // Without herdr nobody can tell whether a session works; only a session's own writes are evidence.
+  if (seen.live === null && !seen.lastActivityAt) return { status: 'noop', message: `#${n}: herdr did not answer in slot ${member} and no session there wrote anything, so nothing tells whether someone works there` };
+  const wroteSinceAsked = asked && seen.lastActivityAt && ms(seen.lastActivityAt) > ms(asked.createdAt);
+  if (asked && !wroteSinceAsked) {
+    const answered = input.reply && input.then && ms(input.heldCommentAt) === ms(asked.createdAt);
+    if (answered) return { status: 'done', evidence: [asked.url, input.reply], next: [input.then], message: `#${n}: slot ${member} stayed quiet since the held comment and the owner answered it; ${input.then.operation} takes the claim over` };
+    // A run stopped between its comment and its label: the label is the half still missing.
+    if (!pr.labels.includes(labels.question)) {
+      forge(['pr', 'edit', String(n), '--add-label', labels.question]);
+      return { status: 'done', evidence: [asked.url], message: `#${n}: added ${labels.question}, missing beside the held comment` };
+    }
+    return { status: 'noop', message: `#${n}: the owner was asked about this claim (${asked.url}) and nothing has worked in slot ${member} since` };
+  }
+  const lastAt = [seen.lastActivityAt, since].filter(Boolean).sort((a, b) => ms(a) - ms(b)).at(-1);
   const idleMinutes = minutesBetween(lastAt, at);
   if (idleMinutes < minutes) return { status: 'noop', message: `#${n}: a session in slot ${member} wrote ${duration(idleMinutes)} ago` };
   const posted = comment(heldComment({ since, member, idleMinutes, activity: seen, label: labels.processing }));
@@ -110,14 +144,13 @@ async function main() {
     return;
   }
   const run = JSON.parse(readFileSync(process.env.OPERATOR_INPUT, 'utf8'));
-  const config = operatorConfig();
   const member = run.member ?? '(this slot)';
   let result;
   try {
     result = await heldClaim({
       input: run.input ?? {},
       member,
-      config,
+      config: operatorConfig(),
       forge: forgeCall,
       activity: () => JSON.parse(execFileSync('operator', ['activity', process.cwd(), '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })),
       comment: (body) => {

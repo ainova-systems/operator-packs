@@ -58,7 +58,7 @@ The prompt names the input file and the result path; the same paths are in `$OPE
   verdict also `output` (the findings file);
   a fix sent back by verification gets `evidence`; a resumed question gets `question` and `reply` (a
   comment URL); an answered held claim gets `heldClaim` and `reply`, read and recorded like a resumed
-  question's answer under the question id `held-<the held comment's id>`. Every field, its type and its producer: `references/discovery-contract.md` > The input;
+  question's answer under the question id `held-<the number at the end of the held comment's URL>`. Every field, its type and its producer: `references/discovery-contract.md` > The input;
 - `trigger` — what started the job (`kind` is `timer`, `next`, `resume` or `manual`).
 
 **The input is a pointer, never the state.** Re-read the live pull request
@@ -143,15 +143,17 @@ sends it to the operation named there, which returns it to `development`.
 - **Another run's claim** is an `ai:processing` this run did not write, except three that are this
   run's to take over: the `claims` record names this run's own `jobId` (an earlier attempt of this
   job); `input.staleClaim` names the job the record holds and `operator jobs --status running --json`
-  lists no such job (discovery found a stopped run's claim); or `input.heldClaim` names a held comment
-  (`<!-- operator:held <since> -->`, `references/discovery-contract.md` > Held claims) whose `since` is
-  when the standing label was applied, and `input.reply` is the owner's answer posted after it (a claim
-  no run held, whose holder stopped at a question). To take one over: take it with
+  lists no such job (discovery found a stopped run's claim); or `input.heldClaim` names the pipeline's held comment about the
+  standing label and `input.reply` the owner's answer to it (`references/discovery-contract.md` > Held
+  claims: a claim no run held, whose session stopped at a question; `held-claim` asked for this phase
+  only after checking that nothing worked in the slot since the comment). To take one over: take it with
   profile `forge_cli claim take <n> --takeover` (or `pr edit <n> --claim --takeover ...` when the step
   moves the milestone in the same edit), record the claim as this run's - its `claims` record adds
   `"takeover": {"from": "<the previous holder's job, or the held comment's URL>"}`; a held claim's
   takeover also removes the `question` label - and go on from the slot as the stopped run or session
-  left it (*The slot stays with its pull request*). `--takeover` is used nowhere else. A run recognises a claim as its own only through its
+  left it (*The slot stays with its pull request*). `--takeover` is used nowhere else. A run that takes a pull request whose newest marked question is a
+  held comment, whose session handed it on by itself, removes the `question` label in its claim edit.
+  A run recognises a claim as its own only through its
   `claims` record, `input.staleClaim` or `input.heldClaim`; a handoff note (core's `dev-handoff`) is not recognised.
   **Any other claim stops the run where it stands:** it posts one `## <Stage> - HELD` report
   (`references/pr-state.md` > Claims; `<Stage>` is the skill's phase), takes and changes nothing

@@ -112,25 +112,37 @@ without a record is someone else's and is never stale.
 
 ## Held claims
 
-A `processing` label is **held** when no runtime run is behind it: the runtime's `claims` record
-names no job (a stale record is a stale claim, above), no job of the pull request is queued or running,
-and the label was applied at least `heldClaimMinutes` ago (`operator_config`, default 60). It is
-usually a person's own session in the slot that took the pull request and stopped at a question it
-asked only in its terminal; discovery cannot see such a session, so nothing else would ever ask.
+A `processing` label is **held** when no runtime run is behind it: no `claims` record was written for
+it (a record written before the label was applied belongs to an earlier claim; one written for it is a
+live claim or a stale one, above), no job of the pull request is queued or running, and the label was
+applied at least `heldClaimMinutes` ago (`operator_config`, default 60). It is usually a person's own
+session in the slot that took the pull request and stopped at a question it asked only in its
+terminal; discovery cannot see such a session, so nothing else would ever ask. A held claim is
+decided where a stale one is, before the phase rows; a standalone run, which knows no claims record,
+decides none.
 
-- **Ask.** Discovery asks for `held-claim` in the pull request's slot - so it runs on that slot's host -
-  with `since` (when the label was last applied) and `minutes`, under the key
-  `held:<since>:<the number of whole periods of heldClaimMinutes since then>`, so a slot still in use
-  is looked at again once a period. The script (`scripts/held-claim.mjs`) reads what works in the slot
-  (`operator activity`); while a session there works, or wrote within the period, it ends `noop`.
-  Otherwise it posts one note comment quoting the newest session's last message, marked
-  `<!-- operator:held <since> -->`, and adds the `question` label. The claim stays, so an answer
-  given in the terminal goes on as before.
-- **Asked.** A held comment marked with the current `since` waits for the owner; discovery asks nothing.
-- **Answered.** Owner input after that comment (> Owner input) answers it: discovery routes the pull
-  request as if unclaimed, adds `held-<comment id>` to the key and sets `input.heldClaim` to the
-  comment's URL and `input.reply` to the answer's; the phase skill takes the claim over
-  (`operator-contract` > Holding a pull request) and reads the answer.
+Discovery asks for `held-claim` in the pull request's slot - so it runs on that slot's host - with `pr`,
+`since` (when the label was last applied) and `minutes`, under the key `held:<since>:<the number of
+whole periods of heldClaimMinutes since then>`, so the slot is looked at again once a period. The
+script (`scripts/held-claim.mjs`) reads the slot with `operator activity`: herdr's panes there and the
+writes of the Claude sessions started there. That is all it sees - a person editing by hand with no
+agent session reads as quiet. While a pane there works, or a session wrote within the period, it ends
+`noop`. Otherwise:
+
+- **Ask.** With no held comment about this claim - or one the session went on after, answered in its
+  terminal, and has since stopped again for the whole period - it posts one note comment quoting the
+  end of the newest session's last message (at most 1500 characters; the quote is published on the pull
+  request), marked `<!-- operator:held <since> -->` beside the note marker, and adds the `question`
+  label. The claim stays, so an answer given in the terminal goes on as before.
+- **Asked.** The pipeline's newest held comment about this claim (the marker names the current `since`
+  and the comment carries the note marker) waits for the owner; while nothing works in the slot the
+  script only completes a missing `question` label.
+- **Answered.** Owner input after that comment (> Owner input) answers it. Discovery prepares the phase
+  request as if the pull request were unclaimed, with `held-<comment id>` added to its key and
+  `input.heldClaim` and `input.reply` set to the comment's and the answer's URLs, and passes it to
+  `held-claim` as `then`, with `heldCommentAt` and `reply`. Only when no session in the slot wrote since
+  the comment does the script end `done` with that request as its `next`: the phase skill takes the
+  claim over (`operator-contract` > Holding a pull request) and reads the answer.
 
 A label applied again after the comment is a new claim, judged afresh.
 
@@ -171,7 +183,7 @@ A new head starts over. The marker is the pipeline's own writing, never owner in
 | `label` | label name | discovery, row 4 | the send-back operation |
 | `staleClaim` | job id | discovery, stale claims | every phase skill (takeover) |
 | `heldClaim` | URL | discovery, an answered held claim: the held comment; `reply` then holds the owner's answer | every phase skill (takeover) |
-| `since`, `minutes` | ISO time, number | discovery, a held claim | `held-claim` |
+| `since`, `minutes`, `heldCommentAt`, `then` | ISO time, number, ISO time, request | discovery, a held claim (Held claims) | `held-claim` |
 | `step` | `select\|clarify\|revise\|close\|merge` | discovery, clarification | clarify |
 | `candidates` | `[path]` | discovery, `clarify-queue` | clarify |
 | `evidence` | URL, or a list of URLs | `operator-verify`'s route back to development; `operator-product-review`'s routes back, with the report and the owner input given during the review | implement, plan |

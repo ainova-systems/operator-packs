@@ -32,6 +32,7 @@ that operation to the account's default.
 | Operation | Skill | Engine | Model | Effort | Why |
 |---|---|---|---|---|---|
 | `discover` | - | command | - | - | a script decides from state |
+| `held-claim` | - | command | - | - | a script reads the slot and asks the owner; read-only in the pull request's slot (`access: read`), so it runs on that slot's host |
 | `intake` | `operator-intake` | claude | sonnet | medium | it follows the queue's own order and the conflict gate and writes only a reservation and a draft; a wrong pick is visible, and the owner rejects it |
 | `plan` | `operator-plan` | claude | opus | high | the criteria it captures are what verification later executes, so a mistake here passes every later gate |
 | `implement` | `operator-implement` | claude | opus | high | it orchestrates profile `flow_implement` and fixes what the stages sent back; its subagents keep their own tier and effort |

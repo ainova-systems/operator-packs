@@ -36,7 +36,7 @@ already covers is skipped.
 
 | # | When | Operation | Key route |
 |---|---|---|---|
-| 1 | not in a pipeline milestone; `onhold`; `processing` (unless stale, below); `handoff` without `cancelled` or `rejected` (intake adopts it, Queues) | skip | - |
+| 1 | not in a pipeline milestone; `onhold`; `processing` (unless stale, or a held claim's, below); `handoff` without `cancelled` or `rejected` (intake adopts it, Queues) | skip | - |
 | 2a | `cancelled` or `rejected`, in a delivery slot | `intake` | `close:<label>:<head>` |
 | 2b | `cancelled` or `rejected`, in a clarification slot | `clarify`, `step: close` | `close:<label>:<head>` |
 | 3 | conflicts with the integration branch, past `queue` | `implement`, `reason: conflict` | `conflict:<head>` |
@@ -113,13 +113,14 @@ without a record is someone else's and is never stale.
 ## Held claims
 
 A `processing` label is **held** when no runtime run is behind it: no `claims` record was written for
-it (a record written before the label was applied belongs to an earlier claim; one written for it is a
-live claim or a stale one, above), no job of the pull request is queued or running, and the label was
+it (a record written more than 5 s before the label was applied belongs to an earlier claim; one written
+for it is a live claim or a stale one, above), no job of the pull request is queued or running, and the label was
 applied at least `heldClaimMinutes` ago (`operator_config`, default 60). It is usually a person's own
 session in the slot that took the pull request and stopped at a question it asked only in its
 terminal; discovery cannot see such a session, so nothing else would ever ask. A held claim is
 decided where a stale one is, before the phase rows; a standalone run, which knows no claims record,
-decides none.
+decides none. A manual slot's pull request is judged like any other: an answer on it hands the owner's
+checkout to the phase, as `operator-finalize-manual` does.
 
 Discovery asks for `held-claim` in the pull request's slot - so it runs on that slot's host - with `pr`,
 `since` (when the label was last applied) and `minutes`, under the key `held:<since>:<the number of
@@ -137,12 +138,18 @@ agent session reads as quiet. While a pane there works, or a session wrote withi
 - **Asked.** The pipeline's newest held comment about this claim (the marker names the current `since`
   and the comment carries the note marker) waits for the owner; while nothing works in the slot the
   script only completes a missing `question` label.
-- **Answered.** Owner input after that comment (> Owner input) answers it. Discovery prepares the phase
-  request as if the pull request were unclaimed, with `held-<comment id>` added to its key and
-  `input.heldClaim` and `input.reply` set to the comment's and the answer's URLs, and passes it to
-  `held-claim` as `then`, with `heldCommentAt` and `reply`. Only when no session in the slot wrote since
-  the comment does the script end `done` with that request as its `next`: the phase skill takes the
-  claim over (`operator-contract` > Holding a pull request) and reads the answer.
+- **Answered.** Owner input after that comment (> Owner input) answers it. Discovery asks for
+  `held-claim` at once - its key adds `:a-<the number at the end of the answer's URL>` - and prepares the
+  phase request as if the pull request were unclaimed, with `held-<the number at the end of the held
+  comment's URL>` added to its key and `input.heldClaim` and `input.reply` set to the comment's and the
+  answer's URLs, passed as `then` beside `heldCommentAt` and `reply`. Only when herdr answers in the
+  slot and no session there wrote since the comment does the script end `done` with that request as
+  its `next`: the phase skill takes the claim over (`operator-contract` > Holding a pull request) and
+  reads the answer. A slot herdr cannot see is never handed over. When the unclaimed route asks for
+  nothing, or for an operation that takes no claim (a merge), there is no `then`: `held-claim` only
+  looks, and the owner decides - removing the label, say. A session that wrote after the comment and
+  then stopped for a whole period is asked about anew, and an earlier answer on the pull request does
+  not answer the new comment.
 
 A label applied again after the comment is a new claim, judged afresh.
 

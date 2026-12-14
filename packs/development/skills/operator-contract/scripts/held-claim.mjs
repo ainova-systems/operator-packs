@@ -19,7 +19,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { operatorConfig } from './forge-github.mjs';
+import { UsageError, operatorConfig } from './forge-github.mjs';
 
 export const HELD_MARKER = 'operator:held';
 const NOTE = '<!-- operator:note -->';
@@ -118,6 +118,8 @@ export async function heldClaim({ input, member, config, forge, activity, commen
   const wroteSinceAsked = asked && seen.lastActivityAt && ms(seen.lastActivityAt) > ms(asked.createdAt);
   if (asked && !wroteSinceAsked) {
     const answered = input.reply && input.then && ms(input.heldCommentAt) === ms(asked.createdAt);
+    // Only a slot herdr can see is handed over: without it a session there may be working unseen.
+    if (answered && seen.live === null) return { status: 'noop', message: `#${n}: herdr did not answer in slot ${member}, so the answered claim is not taken over while a session there may still work` };
     if (answered) return { status: 'done', evidence: [asked.url, input.reply], next: [input.then], message: `#${n}: slot ${member} stayed quiet since the held comment and the owner answered it; ${input.then.operation} takes the claim over` };
     // A run stopped between its comment and its label: the label is the half still missing.
     if (!pr.labels.includes(labels.question)) {
@@ -152,7 +154,7 @@ async function main() {
       member,
       config: operatorConfig(),
       forge: forgeCall,
-      activity: () => JSON.parse(execFileSync('operator', ['activity', process.cwd(), '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })),
+      activity: () => JSON.parse(execFileSync('operator', ['activity', process.cwd(), '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], shell: process.platform === 'win32' })),
       comment: (body) => {
         const dir = mkdtempSync(join(tmpdir(), 'held-claim-'));
         try {
@@ -164,7 +166,8 @@ async function main() {
       },
     });
   } catch (error) {
-    result = { status: 'failed', failure: { reason: String(error?.message ?? error).split('\n')[0], retryable: true } };
+    // A configuration this script cannot use stays unusable on a retry.
+    result = { status: 'failed', failure: { reason: String(error?.message ?? error).split('\n')[0], retryable: !(error instanceof UsageError) } };
   }
   writeFileSync(process.env.OPERATOR_RESULT, `${JSON.stringify({ contract: 1, ...result }, null, 2)}\n`);
 }

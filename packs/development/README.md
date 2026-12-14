@@ -137,6 +137,14 @@ Queue items waiting on an owner decision are settled by the separate clarificati
   `/operator-finalize-manual` there: the pull request stays in that slot, and the runtime runs every
   phase of it there until it merges or closes. One task per manual slot at a time.
 - **Answers questions** in the PR conversation; discovery resumes the asking skill.
+- **Answers a held claim.** A session in a slot that took a pull request and stopped at a question
+  asked only in its terminal leaves `ai:processing` with no run behind it. After `heldClaimMinutes`
+  (default 60) of nothing working in the slot, `held-claim` quotes the end of that session's last
+  message on the pull request - so it is published there - and adds `owner:question`. Answer in that
+  terminal, and the session goes on; answer on the pull request, and the pipeline takes the claim over
+  in the slot with the answer, keeping what was left there (`operator-contract` >
+  `references/discovery-contract.md` > Held claims). A slot herdr cannot see is only asked about, never
+  taken over, and a person editing by hand with no agent session there reads as quiet.
 - **Answers a spent round budget**: a pull request whose rounds ran out carries `ai:manual` and an
   `## Outcome - MANUAL` report; a comment after it sends it back to implementation with a new budget
   (profile `max_pr_rounds`).

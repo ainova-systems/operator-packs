@@ -53,6 +53,35 @@ export function assertStaleClaims(staleClaim) {
   return STALE_CLAIM_CASES.length;
 }
 
+/**
+ * Held claims (discovery-contract.md > Held claims). Each case is one discovery input for pull request 7
+ * (`subject` pr-7; `labeledAt`, `now`, `since`, `at` and `answeredAt` are ISO times)
+ * and the answer the contract requires: null (not a held claim), `wait` (younger than `minutes`), `ask`
+ * (ask for `held-claim`), `asked` (the owner was asked about this claim) or `answered` (route it with
+ * `input.heldClaim`). `held` is the newest held comment, `{ since, at }`, or null; `answeredAt` is when
+ * owner input after it was posted, or null.
+ */
+const HELD_BASE = { subject: 'pr-7', claimed: true, record: null, labeledAt: '2026-11-01T10:00:00Z', jobs: [], now: '2026-11-01T11:30:00Z', minutes: 60, held: null, answeredAt: null };
+export const HELD_CLAIM_CASES = [
+  { name: 'a claim no run holds, standing past the time, asks the owner', input: {}, held: 'ask' },
+  { name: 'a claim younger than the time waits', input: { now: '2026-11-01T10:30:00Z' }, held: 'wait' },
+  { name: "a claim with a record is a run's: live, or stale and taken over (Stale claims)", input: { record: { job: 'j1', at: '2026-11-01T10:00:01Z' } }, held: null },
+  { name: "a claim while a job of the pull request is queued or running is that run's", input: { jobs: [{ id: 'j2', subject: 'pr-7', status: 'running' }] }, held: null },
+  { name: 'without the processing label there is no claim', input: { claimed: false, labeledAt: null }, held: null },
+  { name: 'a held comment for this claim waits for the owner', input: { held: { since: '2026-11-01T10:00:00Z', at: '2026-11-01T11:05:00Z' } }, held: 'asked' },
+  { name: 'owner input after the held comment answers it', input: { held: { since: '2026-11-01T10:00:00Z', at: '2026-11-01T11:05:00Z' }, answeredAt: '2026-11-01T11:20:00Z' }, held: 'answered' },
+  { name: 'a held comment about an earlier claim does not count for a label applied again', input: { held: { since: '2026-11-01T08:00:00Z', at: '2026-11-01T09:10:00Z' }, answeredAt: '2026-11-01T09:20:00Z' }, held: 'ask' },
+];
+
+/** Runs a discovery's held-claim decision on every case; throws naming the first it answers wrongly. */
+export function assertHeldClaims(heldClaim) {
+  for (const { name, input, held } of HELD_CLAIM_CASES) {
+    const answer = heldClaim(structuredClone({ ...HELD_BASE, ...input }));
+    if ((answer ?? null) !== held) throw new Error(`held claim "${name}": expected ${JSON.stringify(held)}, got ${JSON.stringify(answer)}`);
+  }
+  return HELD_CLAIM_CASES.length;
+}
+
 const BLOCK = /`([^`]+)`\s*\.\.\s*`([^`]+)`/g;
 
 /**

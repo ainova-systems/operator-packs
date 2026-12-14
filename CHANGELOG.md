@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+A claim no pipeline run holds no longer stands unnoticed.
+
+### Added
+
+- Held claims (`discovery-contract.md` > Held claims): when `ai:processing` has stood for `heldClaimMinutes` (default 60) with no runtime run behind it, discovery asks for `held-claim` in the pull request's slot. The script (`held-claim.mjs`, beside the forge script) reads what works in the slot with `operator activity`; while a session there works or wrote within the period it does nothing, and otherwise it quotes the newest session's last message to the owner on the pull request, marked `<!-- operator:held <since> -->`, and adds the `question` label. The claim stays, so an answer in the terminal goes on as before.
+- An owner answer to that comment lets discovery send the phase again with `input.heldClaim`; every phase skill takes the claim over, as it does a stale one, and reads the answer.
+- `HELD_CLAIM_CASES` and `assertHeldClaims` in `discovery-contract.mjs`; `operator_config` `heldClaimMinutes`.
+
+**Updating:** declare `held-claim` as the reference `operator.yaml` shows (runtime 0.12.0 or later), and make the project's discovery pass `assertHeldClaims` and ask for it.
+
 ## [0.23.1] - 2026-12-11
 
 A gateway error from the forge no longer fails a discovery run.

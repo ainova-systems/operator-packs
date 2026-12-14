@@ -1,0 +1,139 @@
+#!/usr/bin/env node
+// A held claim: `processing` stands on a pull request, no runtime run holds it, and it has stood
+// longer than `operator_config` `heldClaimMinutes` - typically a person's own session in the slot,
+// stopped at a question asked only in its terminal (references/discovery-contract.md > Held claims).
+//
+// Discovery asks for this script in the pull request's slot, so it runs on that slot's host. It reads
+// what works there (`operator activity`), and when nothing has worked for the configured time it asks
+// the owner on the pull request: one note comment quoting the session's last message, marked
+// `<!-- operator:held <since> -->`, and the `question` label. The claim stays: an answer in the
+// terminal goes on as before, and an answer on the pull request lets discovery send the phase again,
+// which takes the claim over (operator-contract > Holding a pull request).
+//
+// Contract 1 script: `--describe` answers {"contract": 1}; otherwise it reads $OPERATOR_INPUT and
+// writes $OPERATOR_RESULT. Input: `pr`, `since` (when `processing` was applied), `minutes`.
+
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { operatorConfig } from './forge-github.mjs';
+
+export const HELD_MARKER = 'operator:held';
+const NOTE = '<!-- operator:note -->';
+const DEFAULT_MINUTES = 60;
+const FORGE = join(dirname(fileURLToPath(import.meta.url)), 'forge-github.mjs');
+
+/** The held marker of a comment, `{ since }`, or null. */
+export function heldMarker(body) {
+  const match = new RegExp(`<!-- ${HELD_MARKER} (\\S+) -->`).exec(body ?? '');
+  return match ? { since: match[1] } : null;
+}
+
+const minutesBetween = (from, to) => Math.floor((Date.parse(to) - Date.parse(from)) / 60_000);
+
+function duration(minutes) {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h > 0 ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`;
+}
+
+const utc = (iso) => `${new Date(iso).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+
+/** A message quoted so that nothing in it reads as a marker, a mention or the end of the quote. */
+export function quote(text) {
+  return text
+    .replaceAll('<!--', '&lt;!--')
+    .replace(/@(?=[A-Za-z0-9])/g, '@​')
+    .split('\n')
+    .map((line) => `> ${line}`.trimEnd())
+    .join('\n');
+}
+
+/** The owner question for a held claim (an artifact: English, no host or path). */
+export function heldComment({ since, member, idleMinutes, activity, label }) {
+  const blocked = activity.panes.filter((pane) => pane.status === 'blocked');
+  const lines = [
+    `**Held without a pipeline run.** \`${label}\` has stood on this pull request since ${utc(since)}, and no pipeline run holds it.`,
+    activity.lastActivityAt
+      ? `Nothing has worked in slot ${member} for ${duration(idleMinutes)}: no session there is working, and the newest one last wrote at ${utc(activity.lastActivityAt)}.`
+      : `Nothing has worked in slot ${member} since then: no session there is working.`,
+  ];
+  if (blocked.length > 0) lines.push('', `A session there waits at a dialog (${blocked.map((pane) => pane.title || pane.pane).join(', ')}); answer it in that terminal.`);
+  if (activity.lastMessage) lines.push('', 'Its last message:', '', quote(activity.lastMessage));
+  lines.push(
+    '',
+    `Answer here to continue: the pipeline takes the pull request over in slot ${member} with your answer and keeps the work left there. Answering in that session's terminal instead needs nothing more here.`,
+    '',
+    `<!-- ${HELD_MARKER} ${since} -->`,
+    NOTE,
+  );
+  return `${lines.join('\n')}\n`;
+}
+
+/**
+ * Decides and acts for one held claim. `forge(args)` answers the forge script's JSON, `activity()`
+ * the slot's `operator activity --json`, `comment(body)` posts and answers `{ url }`.
+ */
+export async function heldClaim({ input, member, config, forge, activity, comment, now = new Date() }) {
+  const n = input.pr;
+  const labels = config.labels;
+  const minutes = input.minutes ?? config.heldClaimMinutes ?? DEFAULT_MINUTES;
+  const pr = forge(['pr', 'view', String(n)]);
+  if (pr.state !== 'open') return { status: 'noop', message: `#${n} is ${pr.state}` };
+  if (!pr.labels.includes(labels.processing)) return { status: 'noop', message: `#${n} no longer carries ${labels.processing}` };
+  // The claim discovery saw may have been taken again since: the newest application is the one judged.
+  const since = forge(['events', String(n)]).filter((e) => e.event === 'labeled' && e.label === labels.processing).map((e) => e.createdAt).sort().at(-1) ?? input.since;
+  if (!since) return { status: 'noop', message: `#${n}: when ${labels.processing} was applied is unknown` };
+  const asked = forge(['notes', String(n)]).find((note) => heldMarker(note.body) && Date.parse(note.createdAt) >= Date.parse(since));
+  if (asked) return { status: 'noop', message: `#${n}: the owner was already asked about this claim (${asked.url})` };
+  const at = now.toISOString();
+  if (minutesBetween(since, at) < minutes) return { status: 'noop', message: `#${n}: ${labels.processing} stands only ${duration(minutesBetween(since, at))}` };
+  const seen = activity();
+  if (seen.live) return { status: 'noop', message: `#${n}: a session works in slot ${member} (${seen.panes.filter((p) => p.status === 'working').map((p) => p.pane).join(', ')})` };
+  const lastAt = [seen.lastActivityAt, since].filter(Boolean).sort().at(-1);
+  const idleMinutes = minutesBetween(lastAt, at);
+  if (idleMinutes < minutes) return { status: 'noop', message: `#${n}: a session in slot ${member} wrote ${duration(idleMinutes)} ago` };
+  const posted = comment(heldComment({ since, member, idleMinutes, activity: seen, label: labels.processing }));
+  forge(['pr', 'edit', String(n), '--add-label', labels.question]);
+  return { status: 'done', evidence: [posted.url], message: `#${n}: held ${duration(minutesBetween(since, at))} without a pipeline run, nothing worked in slot ${member} for ${duration(idleMinutes)}; asked the owner` };
+}
+
+function forgeCall(args) {
+  return JSON.parse(execFileSync(process.execPath, [FORGE, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }));
+}
+
+async function main() {
+  if (process.argv.includes('--describe')) {
+    process.stdout.write('{"contract": 1}\n');
+    return;
+  }
+  const run = JSON.parse(readFileSync(process.env.OPERATOR_INPUT, 'utf8'));
+  const config = operatorConfig();
+  const member = run.member ?? '(this slot)';
+  let result;
+  try {
+    result = await heldClaim({
+      input: run.input ?? {},
+      member,
+      config,
+      forge: forgeCall,
+      activity: () => JSON.parse(execFileSync('operator', ['activity', process.cwd(), '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })),
+      comment: (body) => {
+        const dir = mkdtempSync(join(tmpdir(), 'held-claim-'));
+        try {
+          writeFileSync(join(dir, 'body.md'), body);
+          return forgeCall(['comment', String(run.input.pr), '--body-file', join(dir, 'body.md')]);
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
+      },
+    });
+  } catch (error) {
+    result = { status: 'failed', failure: { reason: String(error?.message ?? error).split('\n')[0], retryable: true } };
+  }
+  writeFileSync(process.env.OPERATOR_RESULT, `${JSON.stringify({ contract: 1, ...result }, null, 2)}\n`);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();

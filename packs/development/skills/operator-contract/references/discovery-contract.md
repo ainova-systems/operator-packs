@@ -110,6 +110,30 @@ routes the pull request as if unclaimed, adds `stale-<job>` to the key, and sets
 to that job; the skill takes the claim over (`operator-contract` > Holding a pull request). A claim
 without a record is someone else's and is never stale.
 
+## Held claims
+
+A `processing` label is **held** when no runtime run is behind it: the runtime's `claims` record
+names no job (a stale record is a stale claim, above), no job of the pull request is queued or running,
+and the label was applied at least `heldClaimMinutes` ago (`operator_config`, default 60). It is
+usually a person's own session in the slot that took the pull request and stopped at a question it
+asked only in its terminal; discovery cannot see such a session, so nothing else would ever ask.
+
+- **Ask.** Discovery asks for `held-claim` in the pull request's slot - so it runs on that slot's host -
+  with `since` (when the label was last applied) and `minutes`, under the key
+  `held:<since>:<the number of whole periods of heldClaimMinutes since then>`, so a slot still in use
+  is looked at again once a period. The script (`scripts/held-claim.mjs`) reads what works in the slot
+  (`operator activity`); while a session there works, or wrote within the period, it ends `noop`.
+  Otherwise it posts one note comment quoting the newest session's last message, marked
+  `<!-- operator:held <since> -->`, and adds the `question` label. The claim stays, so an answer
+  given in the terminal goes on as before.
+- **Asked.** A held comment marked with the current `since` waits for the owner; discovery asks nothing.
+- **Answered.** Owner input after that comment (> Owner input) answers it: discovery routes the pull
+  request as if unclaimed, adds `held-<comment id>` to the key and sets `input.heldClaim` to the
+  comment's URL and `input.reply` to the answer's; the phase skill takes the claim over
+  (`operator-contract` > Holding a pull request) and reads the answer.
+
+A label applied again after the comment is a new claim, judged afresh.
+
 ## QA readiness
 
 `verify` needs a QA deployment serving the head: discovery reads it through profile `qa_status` and
@@ -146,6 +170,8 @@ A new head starts over. The marker is the pipeline's own writing, never owner in
 | `reason` | `conflict` \| `sendback` \| `review` | discovery, rows 3-4 and 11a | implement, the send-back operation |
 | `label` | label name | discovery, row 4 | the send-back operation |
 | `staleClaim` | job id | discovery, stale claims | every phase skill (takeover) |
+| `heldClaim` | URL | discovery, an answered held claim: the held comment; `reply` then holds the owner's answer | every phase skill (takeover) |
+| `since`, `minutes` | ISO time, number | discovery, a held claim | `held-claim` |
 | `step` | `select\|clarify\|revise\|close\|merge` | discovery, clarification | clarify |
 | `candidates` | `[path]` | discovery, `clarify-queue` | clarify |
 | `evidence` | URL, or a list of URLs | `operator-verify`'s route back to development; `operator-product-review`'s routes back, with the report and the owner input given during the review | implement, plan |
@@ -153,7 +179,7 @@ A new head starts over. The marker is the pipeline's own writing, never owner in
 | `body` | absolute path | `operator-implement`'s `review` request; a `product-review` request a phase skill makes: the PR body for the review to read | the verdicts (which remove it) |
 | `final` | boolean | `operator-implement`'s `review` request: only review and CI stand between the head and verification | review-verdict |
 | `output` | absolute path | the review job or the product review job: the findings file | review-verdict, product-review-verdict |
-| `question`, `reply` | id, URL | the runtime, resuming a wait | the asking skill |
+| `question`, `reply` | id, URL | the runtime, resuming a wait; `reply` also discovery, an answered held claim | the asking skill; every phase skill for a held claim |
 | `member` | slot name | the runtime, from the request's `member` (discovery sets it there, not in `input`) | intake, clarify, every slot-bound skill |
 
 ## The steps digest
@@ -205,6 +231,7 @@ means not available.
 
 `scripts/discovery-contract.mjs` holds what a discovery's own tests check against this page.
 `assertStaleClaims(staleClaim)` runs the project's stale-claim decision on every case of
-`STALE_CLAIM_CASES` and throws naming the first it answers wrongly; `digestExclusions(<profile
+`STALE_CLAIM_CASES` and throws naming the first it answers wrongly; `assertHeldClaims(heldClaim)` does
+the same for the held-claim decision and `HELD_CLAIM_CASES`; `digestExclusions(<profile
 digest_exclude value>, <operator_config>)` returns the blocks a digest removes and throws when
 `digestExclude` names others.

@@ -1,0 +1,88 @@
+---
+name: operator-answer-questions
+description: "Go through what the pipeline waits on the person for - its open questions and stopped runs - one at a time, post each answer where the run reads it, then list the pull requests waiting for the person's accept. Run by hand, one pass per run; with a PR number, only that pull request."
+argument-hint: "[PR number to take only that pull request]"
+---
+
+# Answer the pipeline's questions
+
+The pipeline never waits on the person in a terminal: a run asks on its pull request
+(`operator-contract` > Asking the owner), a stopped run leaves an `## Outcome - MANUAL` or
+`## Outcome - FAILED` report, and discovery resumes the run once the person answers there. This
+skill is how the person answers several of them in one sitting, without opening each pull request.
+It runs only when the person starts it, and makes one pass over what waits, including what arrives
+while the person answers; whatever arrives after the run ends waits for the next one.
+
+## Steps
+
+1. **Scan.** `node <this skill's folder>/scripts/questions.mjs scan --config <profile operator_config>`,
+   with `--pr <n>` when a number was given. It prints `waiting` (oldest first), `answered` (an
+   answer already stands; the pipeline picks it up by itself), `ready` and `held`. A failed scan is
+   reported with its error, and the run ends there.
+
+2. **Ask, one item at a time, oldest first.** For each `waiting` item:
+
+   a. Explain it from zero in the person's language: the pull request (title, linked `url`), its
+      milestone and whether it is a draft; what is asked (`text`; when that alone does not make it
+      clear, read the pull request's body and the files it names); what happens today and an example
+      of what goes wrong; each option with its cost; the one you recommend and why; the link to the
+      question itself (`askUrl`). An item with `text: null` names the pull request and says to read
+      its latest comments. `kind: held` is a run stopped at a question in its own terminal, quoted in
+      the comment; `manual` and `failed` are stopped runs whose report names what they need.
+
+   b. Ask one question with the host's question tool: the options the item offers, the recommended
+      one first, each with its cost, then **Skip** while the options stay within the tool's limit.
+      Free text covers anything else. For a report that names one action profile `forge_cli` can take
+      on the pull request (`pr ready`, or `pr edit --add-label` / `--remove-label`), offer
+      **Do it now** and **I will do it**.
+
+   c. Act on the answer:
+      - an option, or free text that settles the question: post it (step d);
+      - free text that leaves it open or asks something: answer from the pull request and the
+        repository, then ask again with refined options - the discussion stays in the question tool;
+      - **Skip**: post nothing; the next run asks it again;
+      - **Do it now**: take that one action through profile `forge_cli` as the person's own act, then
+        post what was done (step d);
+      - a request to stop: end the run with the report (step 4).
+
+   d. Post the answer:
+      - Scan again with `--pr <n>` first. When the item is no longer `waiting` with the same `id`, the
+        pipeline moved or someone answered on the forge: say so and post nothing.
+      - Write the comment to a scratch file and post it with profile `forge_cli comment <n> --body-file <file>`,
+        in the language the repository's pull requests are written in: first line
+        `Answer to <id>: <the decision>` (an outcome: `Answer to the <MANUAL|FAILED> outcome: <the decision>`),
+        then the person's conditions or reasons as they gave them - nothing they did not say.
+      - Nothing of profile `operator_config` `pipelineMarkers` (default `<!-- operator:`) anywhere in
+        it - reword the person's text when it holds one: discovery reads only an unmarked comment as
+        the person speaking, and resumes the run that asked. The resumed run removes the question label.
+      - Give the comment's link in one line.
+
+3. **Scan again before ending.** The pipeline acts on an answer within minutes, so a new question
+   can arrive while the person is still answering. Ask each `waiting` item this run has not asked yet
+   (step 2), each once; the run ends when a scan finds none.
+
+4. **Report.** One line: answered, skipped. Then every `ready` pull request (linked title): each
+   waits for the person to test it and accept it with the `accepted` label (`operator_config`
+   `labels`), which this session adds through profile `forge_cli pr edit <n> --add-label` on their
+   explicit word for that pull request. Then each `held` pull request with its reason. Nothing
+   ready: one line says so.
+
+## Scope / hand-off
+
+- Asking: the phase skills, through `operator-contract` > Asking the owner; resuming the run that
+  asked: discovery, once the answer stands.
+- Merging an accepted pull request: `operator-merge`.
+
+## Constraints
+
+- Post only what the person decided in this session. Never answer on your recommendation alone.
+- Never write an `ai:*` label, never merge, and write an owner label only on the person's explicit
+  word for that pull request in this session; merging stays with `operator-merge`.
+- One question on screen at a time, and nothing posted while the person is still deciding.
+- A failed forge call is reported with its error; never start a login.
+
+## Verify
+
+- Each answered item left exactly one unmarked comment on its pull request, and a scan shows it under
+  `answered`.
+- The last scan found nothing waiting that this run did not ask.

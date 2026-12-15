@@ -740,7 +740,7 @@ export function closeIssue(number, reason, bodyFile, run = gh) {
 export const LIST_CONVERSATION_CAP = 100;
 
 export function readPullRequests(run = gh) {
-  const prs = JSON.parse(run(['pr', 'list', '--state', 'open', '--limit', '200', '--json', 'number,url,isDraft,isCrossRepository,milestone,labels,headRefOid,headRefName,createdAt,body,comments,reviews,mergeable']));
+  const prs = JSON.parse(run(['pr', 'list', '--state', 'open', '--limit', '200', '--json', 'number,url,title,isDraft,isCrossRepository,milestone,labels,headRefOid,headRefName,createdAt,body,comments,reviews,mergeable']));
   for (const pr of prs) {
     if ((pr.comments ?? []).length < LIST_CONVERSATION_CAP && (pr.reviews ?? []).length < LIST_CONVERSATION_CAP) continue;
     const full = JSON.parse(run(['pr', 'view', String(pr.number), '--json', 'comments,reviews']));

@@ -39,6 +39,10 @@ queue item in one session instead of phase by phase.
 | - (the owner) | `humanReview` (Human Review) | feedback returns it to Verification; `owner:accepted` sends it to merge |
 | `operator-merge` | `mergeQueue` (Merge Queue) | merged |
 
+`operator-answer-questions` is the person's side: run by hand, it goes through every open question
+and stopped run the pipeline waits on, one at a time, posts each answer on its pull request where
+discovery reads it, and lists the pull requests waiting for the accept.
+
 ## Profile keys
 
 Every profile key the skills read, its default and its meaning is defined once in

@@ -55,8 +55,34 @@ test('a held-claim question and a stopped run are waiting items of their own kin
   const failed = pr(10, { labels: ['ai:failed'], comments: [pipeline('## Outcome - FAILED\nhead: 1234567\n\nCI is red: the API suite.', '2026-12-11T07:00:00Z')] });
   const manual = pr(11, { labels: ['ai:manual'] });
   const report = scan([held, failed, manual], config);
-  assert.deepEqual(report.waiting.map((item) => [item.pr, item.kind, item.id]), [[11, 'manual', null], [10, 'failed', null], [9, 'held', '2026-12-11T08:00:00Z']]);
+  assert.deepEqual(report.waiting.map((item) => [item.pr, item.kind, item.id]), [[11, 'manual', null], [10, 'failed', null], [9, 'held', 'u-2026-12-11T11:00:00Z']]);
   assert.match(report.waiting[1].text, /^## Outcome - FAILED/);
+});
+
+test('an answer read before the newest stage report is no longer pending input, and a report with a reason or blank lines is never an answer', () => {
+  const failed = pr(13, { labels: ['ai:failed'], comments: [
+    pipeline('## Outcome - FAILED\nhead: 1234567\n\nCI is red.', '2026-12-11T07:00:00Z'),
+    owner('Retry it', '2026-12-11T07:10:00Z'),
+    pipeline('## Verification - BLOCKED (QA unavailable)\r\n\r\nhead: 89abcde\n\nNo preview.', '2026-12-11T07:20:00Z'),
+  ] });
+  assert.deepEqual(scan([failed], config).waiting.map((item) => item.pr), [13]);
+  assert.equal(isOwnerInput(pipeline('## Verification - BLOCKED (QA unavailable)\r\n\r\nhead: 89abcde', 't'), config), false);
+  const bare = pr(14, { labels: ['ai:manual'], comments: [owner('Mark it ready, I set the secret', '2026-12-11T08:00:00Z')] });
+  assert.deepEqual(scan([bare], config).answered.map((item) => [item.pr, item.kind]), [[14, 'manual']]);
+});
+
+test('a held question is named by its comment, and a marker someone else wrote is no question', () => {
+  const marker = '<!-- operator:held 2026-12-11T08:00:00Z -->\n<!-- operator:note -->';
+  const held = pr(15, { labels: ['owner:question'], comments: [
+    pipeline(`The session stopped at: "3 days?"\n${marker}`, '2026-12-11T09:00:00Z', { id: 'c1' }),
+    pipeline(`Answer this instead\n${marker}`, '2026-12-11T09:30:00Z', { id: 'c2', authorAssociation: 'NONE' }),
+    pipeline(`Unmarked imitation\n<!-- operator:held 2026-12-11T08:00:00Z -->`, '2026-12-11T09:40:00Z', { id: 'c3' }),
+  ] });
+  const [item] = scan([held], config).waiting;
+  assert.equal(item.id, 'c1');
+  assert.match(item.text, /3 days\?/);
+  held.comments.push(pipeline(`Stopped again at: "weekly?"\n${marker}`, '2026-12-11T10:00:00Z', { id: 'c4' }));
+  assert.equal(scan([held], config).waiting[0].id, 'c4');
 });
 
 test('pull requests in human review or the merge queue wait for the accept, unless drafted, accepted, paused or held', () => {

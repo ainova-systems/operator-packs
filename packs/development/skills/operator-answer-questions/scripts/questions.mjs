@@ -17,8 +17,12 @@ import { UsageError, operatorConfig, readInlineReviews, readPullRequests } from 
 const QUESTION_DEFAULT = 'operator:question';
 const HELD = 'operator:held';
 const PIPELINE_DEFAULT = ['<!-- operator:'];
-/** A stage report or an outcome: `## <Stage> - <VERDICT>`, then `head: <sha>` (references/pr-state.md). */
-const STAGE_REPORT = /^## [^\n]+ - [A-Z][A-Z-]*(?: \([A-Z]+\))?[ \t]*\r?\n+head: [0-9a-f]{7,40}/;
+/**
+ * A stage report or an outcome: `## <Stage> - <VERDICT>` (a verdict may carry a reason, `BLOCKED (...)`),
+ * then, after any blank lines, `head: <sha>` (references/pr-state.md > Stage reports).
+ */
+const STAGE_REPORT = /^## [^\n]+ - [A-Z][A-Z-]*\b[^\n]*\r?\n(?:[ \t]*\r?\n)*head: [0-9a-f]{7,40}/;
+const NOTE = '<!-- operator:note -->';
 const OUTCOME = /^## Outcome - (MANUAL|FAILED)\b/;
 const OUTCOME_LABELS = { 'ai:manual': 'manual', 'ai:failed': 'failed' };
 const INPUT_REVIEW_STATES = new Set(['COMMENTED', 'CHANGES_REQUESTED']);
@@ -49,22 +53,33 @@ function describe(pr) {
   return { pr: pr.number, title: pr.title ?? '', url: pr.url, draft: Boolean(pr.isDraft), milestone: pr.milestone?.title ?? null };
 }
 
-/** The newest pipeline question on the pull request: an owner question or a held-claim question. */
+/**
+ * The newest pipeline question on the pull request: an owner question or a held-claim question, posted
+ * as a note by an account allowed to speak for the project - anyone else's marker is no question. A
+ * held question is named by its comment, since the same claim can ask again under the same marker.
+ */
 function latestQuestion(talk, config) {
   const marker = new RegExp(`<!-- (${escape(config.questionMarker ?? QUESTION_DEFAULT)}|${escape(HELD)}) ([^ ]+) -->`);
   let found = null;
   for (const [index, item] of talk.entries()) {
-    const match = marker.exec(item.body ?? '');
-    if (match) found = { index, item, kind: match[1] === HELD ? 'held' : 'question', id: match[2] };
+    const body = item.body ?? '';
+    const match = marker.exec(body);
+    if (!match || !config.allowedAuthors.includes(item.authorAssociation) || !body.includes(NOTE)) continue;
+    const held = match[1] === HELD;
+    found = { index, item, kind: held ? 'held' : 'question', id: held ? item.id ?? item.url ?? match[2] : match[2] };
   }
   return found;
 }
+
+/** Where the newest stage report stands: owner input before it has been read by the stage that wrote it. */
+const lastReport = (talk) => talk.findLastIndex((item) => STAGE_REPORT.test((item.body ?? '').trim()));
 
 /** What one pull request waits on the person for, each item marked answered once owner input follows it. */
 export function personItems(pr, config) {
   const labels = labelsOf(pr);
   const talk = conversation(pr);
-  const answered = (index) => talk.slice(index + 1).some((later) => isOwnerInput(later, config));
+  // An answer counts only after both the item and the newest stage report, as discovery reads new input.
+  const answered = (index) => talk.slice(Math.max(index, lastReport(talk)) + 1).some((later) => isOwnerInput(later, config));
   const items = [];
   if (labels.has(config.labels.question)) {
     const asked = latestQuestion(talk, config);
@@ -79,7 +94,7 @@ export function personItems(pr, config) {
     const report = index >= 0 ? talk[index] : null;
     items.push({
       ...describe(pr), kind: report ? OUTCOME.exec(report.body.trim())[1].toLowerCase() : OUTCOME_LABELS[outcomeLabel], id: report?.id ?? null,
-      askedAt: report?.createdAt ?? null, askUrl: report?.url ?? null, text: report ? plain(report.body) : null, answered: report ? answered(index) : false,
+      askedAt: report?.createdAt ?? null, askUrl: report?.url ?? null, text: report ? plain(report.body) : null, answered: answered(index),
     });
   }
   return items;

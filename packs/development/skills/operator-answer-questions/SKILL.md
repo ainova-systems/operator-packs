@@ -10,8 +10,8 @@ The pipeline never waits on the person in a terminal: a run asks on its pull req
 (`operator-contract` > Asking the owner), a stopped run leaves an `## Outcome - MANUAL` or
 `## Outcome - FAILED` report, and discovery resumes the run once the person answers there. This
 skill is how the person answers several of them in one sitting, without opening each pull request.
-It runs only when the person starts it, and makes one pass: a new question that arrives afterwards
-waits for the next run (the root's communication session reports it as it arrives).
+It runs only when the person starts it, and makes one pass over what waits, including what arrives
+while the person answers; whatever arrives after the run ends waits for the next one.
 
 ## Steps
 
@@ -32,9 +32,9 @@ waits for the next run (the root's communication session reports it as it arrive
 
    b. Ask one question with the host's question tool: the options the item offers, the recommended
       one first, each with its cost, then **Skip** while the options stay within the tool's limit.
-      Free text covers anything else. For a report that names one action on the pull request the
-      forge can take (mark it ready, add or remove a label, close it), offer **Do it now** and
-      **I will do it**.
+      Free text covers anything else. For a report that names one action profile `forge_cli` can take
+      on the pull request (`pr ready`, or `pr edit --add-label` / `--remove-label`), offer
+      **Do it now** and **I will do it**.
 
    c. Act on the answer:
       - an option, or free text that settles the question: post it (step d);
@@ -52,19 +52,20 @@ waits for the next run (the root's communication session reports it as it arrive
         in the language the repository's pull requests are written in: first line
         `Answer to <id>: <the decision>` (an outcome: `Answer to the <MANUAL|FAILED> outcome: <the decision>`),
         then the person's conditions or reasons as they gave them - nothing they did not say.
-      - No HTML comment marker, and never exactly the accept phrase (`acceptPhrase` in profile
-        `operator_config`) unless the person accepts: discovery reads only an unmarked comment as the
-        person speaking, and resumes the run that asked. The resumed run removes the question label.
+      - Nothing of profile `operator_config` `pipelineMarkers` (default `<!-- operator:`) anywhere in
+        it - reword the person's text when it holds one: discovery reads only an unmarked comment as
+        the person speaking, and resumes the run that asked. The resumed run removes the question label.
       - Give the comment's link in one line.
 
 3. **Scan again before ending.** The pipeline acts on an answer within minutes, so a new question
-   can arrive while the person is still answering. Ask any `waiting` item not yet asked in this run
-   (step 2); the run ends when a scan finds nothing new.
+   can arrive while the person is still answering. Ask each `waiting` item this run has not asked yet
+   (step 2), each once; the run ends when a scan finds none.
 
 4. **Report.** One line: answered, skipped. Then every `ready` pull request (linked title): each
-   waits for the person to test it and accept it - the `accepted` label, a comment that is exactly
-   the accept phrase, or their word in this session, which you post as that comment. Then each
-   `held` pull request with its reason. Nothing ready: one line says so.
+   waits for the person to test it and accept it with the `accepted` label (`operator_config`
+   `labels`), which this session adds through profile `forge_cli pr edit <n> --add-label` on their
+   explicit word for that pull request. Then each `held` pull request with its reason. Nothing
+   ready: one line says so.
 
 ## Scope / hand-off
 

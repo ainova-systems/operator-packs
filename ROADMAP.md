@@ -23,14 +23,12 @@ piece. A prerequisite: discovery reads the forge only through contract shapes - 
 imports GitHub-shaped readers from `forge-github.mjs` - so a second forge does not need a second
 discovery.
 
-**First step: a file-based discovery.** Before the full extraction, ship a minimal generic discovery
-whose queue is files - each task a todo, spec or hand-off file - in a folder the project chooses at
-setup: the one it already keeps tasks in, a new one for an empty repository, or an untracked one when
-a public repository keeps its queue private. It routes pull requests by the pack's milestones and
-labels, reads the runtime's subject directives (`hold`, `priority`, `route`), and is what the
-runtime's `operator init` wires up by default. A project with its own discovery keeps it until this
-one covers what it does, then moves only its project-specific readers into the module. The runtime
-side is the Operator repository's `docs/root-sessions.md`.
+**Building blocks, not a shared discovery.** Discovery stays each project's own: projects differ in
+forge, tracker (files, issues, Jira, a board) and states, and the runtime's `operator init` starts
+every project on a file-based starter that its setup session adapts or replaces. What belongs here is
+the generic part above as importable helpers a pull-request project composes its discovery from,
+reading the runtime's subject directives (`hold`, `priority`, `route`) the way the runtime's design
+defines them (Operator repository, `docs/root-sessions.md`).
 
 ### The runtime's compare-and-set claim
 

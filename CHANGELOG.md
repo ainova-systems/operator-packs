@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-15
+
+The person answers every open pipeline question in one sitting.
+
 ### Added
 
 - `operator-answer-questions`: run by hand, it takes the pipeline's open questions, held-claim questions and MANUAL / FAILED outcomes one at a time, posts each answer as the person's unmarked comment on its pull request, and lists the pull requests waiting for the accept. Its `scripts/questions.mjs scan` reads them through the forge script.

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `operator-answer-questions`: run by hand, it takes the pipeline's open questions, held-claim questions and MANUAL / FAILED outcomes one at a time, posts each answer as the person's unmarked comment on its pull request, and lists the pull requests waiting for the accept. Its `scripts/questions.mjs scan` reads them through the forge script.
+- The forge script's pull request listing includes the title.
+
 ## [0.24.0] - 2026-12-15
 
 A claim no pipeline run holds no longer stands unnoticed.

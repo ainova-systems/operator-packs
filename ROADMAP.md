@@ -23,6 +23,15 @@ piece. A prerequisite: discovery reads the forge only through contract shapes - 
 imports GitHub-shaped readers from `forge-github.mjs` - so a second forge does not need a second
 discovery.
 
+**First step: a file-based discovery.** Before the full extraction, ship a minimal generic discovery
+whose queue is files - each task a todo, spec or hand-off file - in a folder the project chooses at
+setup: the one it already keeps tasks in, a new one for an empty repository, or an untracked one when
+a public repository keeps its queue private. It routes pull requests by the pack's milestones and
+labels, reads the runtime's subject directives (`hold`, `priority`, `route`), and is what the
+runtime's `operator init` wires up by default. A project with its own discovery keeps it until this
+one covers what it does, then moves only its project-specific readers into the module. The runtime
+side is the Operator repository's `docs/root-sessions.md`.
+
 ### The runtime's compare-and-set claim
 
 **Problem.** A claim is the processing label plus a best-effort `claims` state record; discovery
@@ -47,6 +56,12 @@ labels on the forge or names the capability gap, writes `operator_config` and th
 the reference manifest, runs `operator validate --describe` and a dry run, and reports what it could
 not resolve; with it, a guide to running the runtime as a service. Built on the second adopter, so it
 is proven on a real run rather than on paper.
+
+The runtime now owns the entry point: `operator init` checks the prerequisites, writes the minimal
+manifest, starts the project's root sessions and hands the setup prompt to its communication session
+(Operator repository, `ROADMAP.md`). What stays here is what that session runs: a pack skill for the
+forge-side setup above - milestones, labels, `operator_config`, profile keys - called from the setup
+prompt.
 
 ### A forge without pull-request labels
 

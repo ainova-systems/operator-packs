@@ -22,23 +22,28 @@ factors: the owner's answers are its review, and the owner does not read it agai
 ## Select (`step: select`)
 
 1. **Read the live state.** `<slot>` is `input.member`, or the checkout's own name when run by
-   hand. Require a clean slot no open pipeline PR holds (`operator-contract` > The slot stays with its pull request), then run
+   hand. Read `operator_config`. With `queueAdmission: paused`, end `noop` before selection.
+   Existing clarification pull requests continue. Require a clean slot no open pipeline PR holds (`operator-contract` > The slot stays with its pull request), then run
    profile `sync_base_skill` (default `git-to-base`).
 2. **Pick one item.** Re-read each of `input.candidates` (by hand: profile `operator_discover
    --standalone` lists none, so rank the queue's items waiting on a decision the way profile
-   `flow_queue` orders them) on the freshly fetched integration branch. Drop one no longer waiting
+   `flow_queue` orders them) on the freshly fetched integration branch. Resolve each entry by
+   its key, excluding archives and merged deliveries (`operator-contract` > Repository queue).
+   Drop one no longer waiting
    on a decision or already named by an open PR (profile `forge_cli pr list`). Discovery ranked them by the owner's
    `clarifyFirst`, folder, priority and dependents; choose the one whose settled answer gives the
    business the most today, by profile `clarify_priority`, keeping discovery's order on a tie. An
    item flagged `clarifyFirst` is taken first whatever today's priority says. Nothing left → `noop`
    naming why.
-3. **Open the attempt.** Create `<clarify_branch_prefix><slot>-clarify-<slug>` (profile
+3. **Open the attempt.** Recheck admission and eligibility before branching. A pause or lost
+   candidate ends `noop`. Recover an existing reservation on retry. Create `<clarify_branch_prefix><slot>-clarify-<slug>` (profile
    `clarify_branch_prefix`) from the freshly fetched integration branch with `git checkout --no-track -b`, verify HEAD equals it, then do
    step 4's planning before the first commit, so the pull request opens with substance. Push with
    `-u origin <branch>` and call profile `open_pr_skill` (default `git-open-pr`) as a draft with this skill's `assets/pr-template.md`
    as the template, never the implementation one: a clarification PR declares no verification steps
    or automated gates, only Task, Approach and Open questions, so a reader is into the problem in
-   seconds. Say in Task which candidates were weighed and why this one. Claim the new PR, set the
+   seconds. Record the key, entry link and clarification purpose as discovery requires. Say in
+   Task which candidates were weighed and why this one. Claim the new PR, set the
    clarification milestone, and go on with Clarify in this run.
 
 ## Clarify (`step: clarify`)
@@ -46,7 +51,9 @@ factors: the owner's answers are its review, and the owner does not read it agai
 4. **Plan by yourself first.** Re-check the PR (contract), claim it, check out its live head, reconciling the slot
    first (`operator-contract` > The slot stays with its pull request); a PR
    in `humanReview` or `mergeQueue` moves back to the clarification milestone in the claim edit. Verify the item's
-   claims against the shipped code and the feature documentation; settle from the repository
+   claims against the shipped code and the feature documentation. For a folder resolve the same
+   key and entry. Keep each question and answer in its plan or decision record on this branch,
+   preserving the original requirements and prior commits. Settle from the repository
    everything it already answers. Write the proposed resolution on the item - what changes, the
    options weighed, the recommendation and why - and update the feature document it concerns.
    Commit through profile `commit_skill` (default `git-commit-push`). A resumed run first records the owner's answer (contract),
@@ -63,7 +70,8 @@ factors: the owner's answers are its review, and the owner does not read it agai
    `None` with every answer kept, commit and push. Post the report `## Clarification - READY`,
    `head: <sha>`, then each decision in one line and the documents changed. One edit moves the PR to
    `mergeQueue` and drops `ai:processing`. Result `done`, no next: discovery asks for `merge` once CI
-   on that head decides, and owner input before then asks for `clarify` again.
+   on that head decides, and owner input before then asks for `clarify` again. Readiness does
+   not approve a delivery plan. Leave the key active after the clarification merge.
 
 ## Close (`step: close`)
 
@@ -80,7 +88,8 @@ factors: the owner's answers are its review, and the owner does not read it agai
 8. **Validate.** Require OPEN, `humanReview` or `mergeQueue`, a last `## Clarification - READY`
    report naming the live head (or `owner:accepted`), no owner input after it, and no `owner:onhold`,
    rejection or cancellation. Every changed path matches profile `direct_lane`: anything else refuses the merge with one note. With `direct_lane` `none` no path matches, so the note asks the owner to set profile `direct_lane` (or merge the pull request themselves) and the run ends `noop`. Every required check green on this
-   head, no unresolved thread, no standing change request.
+   head (`operator-contract` > `references/forge-contract.md` > Workflow evidence, no skipped
+   mandatory runs), no unresolved thread, no standing change request.
 9. **Merge.** Take no claim; the PR carries no `ai:*` label, so profile `merge_skill` (default `git-merge-pr`) judges it on checks,
    threads and its guards. Check out the head, move it to `mergeQueue`, profile `forge_cli pr ready <n>`, then
    invoke profile `merge_skill`: the owner's answers recorded in the READY report are the authorization, as

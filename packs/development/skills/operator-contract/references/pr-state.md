@@ -65,6 +65,11 @@ UX review, like a verification, is also stale once the deployment it judged is r
 writes, the label was applied after the head commit landed. A push makes every factor stale whether
 or not anyone removed the label; no gate trusts a label without checking freshness.
 
+A mandatory verification step needs a recorded passing observation from the current head and
+steps digest. Missing, skipped, blocked or stale results earn no verification factor, even if an
+aggregate verdict says `PASS`. Read the newest report and each required result before completion
+and merge. A required workflow also needs its own success (`forge-contract.md` > Workflow evidence).
+
 **Accept-ready** = `ai:completed` plus every declared factor fresh at head.
 
 ## Stage reports

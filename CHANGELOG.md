@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Project discovery can select files and folders by stable key, pause both queues while pull requests progress, and retire delivered items before archival.
+- `requiredWorkflows` lets projects require an explicit success at the current head for each named workflow.
+
 ## [0.25.0] - 2026-12-15
 
 The person answers every open pipeline question in one sitting.

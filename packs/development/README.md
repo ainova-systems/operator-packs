@@ -104,6 +104,16 @@ sequenceDiagram
     end
 ```
 
+## Repository queues and admission
+
+For file and folder queues, project discovery can import the [queue helpers](skills/operator-contract/scripts/queue-items.mjs).
+The [discovery contract](skills/operator-contract/references/discovery-contract.md#repository-items)
+describes the durable key, the requirements entry, the project's approval rules and how a delivery
+leaves both queues before the project archives it. Set `queueAdmission` to `paused` in a project
+that enforces the admission guard to stop selection while existing pull requests continue.
+The [configuration](skills/operator-contract/references/operator-config.md) also lists
+`requiredWorkflows` for checks that must run successfully at the current head.
+
 ## Issues as a queue source
 
 With `operator_config` `issues` set (`{ "label": "<label>", "source": "<name>" }`, `label` optional), an open issue

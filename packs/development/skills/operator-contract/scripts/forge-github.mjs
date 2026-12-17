@@ -99,6 +99,13 @@ export function checkOperatorConfig(config, source = 'operator configuration') {
       throw new UsageError(`${source}: manualSlots must list slot names that are in neither slots nor clarifySlots (references/operator-config.md)`);
     }
   }
+  if (config.queueAdmission !== undefined && !['open', 'paused'].includes(config.queueAdmission)) {
+    throw new UsageError(`${source}: queueAdmission must be open or paused`);
+  }
+  if (config.requiredWorkflows !== undefined && (!Array.isArray(config.requiredWorkflows) ||
+      config.requiredWorkflows.some((name) => typeof name !== 'string' || !name.trim()))) {
+    throw new UsageError(`${source}: requiredWorkflows must list workflow names`);
+  }
   if (config.issues !== undefined) {
     if (typeof config.issues?.source !== 'string' || config.issues.source === '') missing('issues.source');
     // Without a label every open issue is listed, and only its author's association can trust it.
@@ -332,13 +339,18 @@ export function prBody(number, run = gh) {
 
 const FAILED_RUN = new Set(['failure', 'cancelled', 'timed_out', 'startup_failure', 'action_required']);
 
-/** The deciding workflows' latest runs, one per workflow (only `ciWorkflows` when the config names them). */
+/** The latest run of each deciding workflow. A required workflow always decides. */
 export function decidingRuns(runs, config) {
-  const deciding = config.ciWorkflows ? runs.filter((run) => config.ciWorkflows.includes(run.workflowName)) : runs;
+  const deciding = config.ciWorkflows
+    ? runs.filter((run) => config.ciWorkflows.includes(run.workflowName) || config.requiredWorkflows?.includes(run.workflowName))
+    : runs;
   const latest = new Map();
   for (const run of deciding) {
     const seen = latest.get(run.workflowName);
-    if (!seen || Date.parse(run.createdAt) >= Date.parse(seen.createdAt)) latest.set(run.workflowName, run);
+    const newer = !seen || Date.parse(run.createdAt) > Date.parse(seen.createdAt);
+    const sameTime = seen && run.createdAt === seen.createdAt;
+    if (newer || (sameTime && (run.databaseId > seen.databaseId ||
+        (run.databaseId === seen.databaseId && (run.attempt ?? 1) >= (seen.attempt ?? 1))))) latest.set(run.workflowName, run);
   }
   return [...latest.values()];
 }
@@ -349,20 +361,18 @@ export function ciRunsMark(runs, config = operatorConfig()) {
   return ids.length === 0 ? 'none' : createHash('sha256').update(ids.join(',')).digest('hex').slice(0, 8);
 }
 
-/**
- * The head's CI state from its workflow runs, the latest attempt of each workflow. The host's token
- * cannot read check runs, but it reads Actions runs, and they cover every workflow, including the
- * required checks.
- */
-export function ciFromRuns(runs, config = operatorConfig()) {
+/** Only a completed success at the requested head satisfies a mandatory workflow. */
+export function ciFromRuns(runs, config = operatorConfig(), head) {
   // Only the workflows carrying the required checks decide; a helper workflow a label event cancelled
   // is not a red build.
   const outcomes = decidingRuns(runs, config);
   if (outcomes.length === 0) return 'none';
   // A workflow that already failed decides it: implementation starts on the fix instead of waiting for
   // the slowest suite, whose run for this head the fix's push supersedes anyway.
-  if (outcomes.some((run) => run.status === 'completed' && FAILED_RUN.has(run.conclusion))) return 'failure';
-  if (outcomes.some((run) => run.status !== 'completed')) return 'pending';
+  const states = outcomes.map((run) => runState(run, config, head));
+  if (states.includes('failure')) return 'failure';
+  if (states.includes('none') || config.requiredWorkflows?.some((name) => !outcomes.some((run) => run.workflowName === name))) return 'none';
+  if (states.includes('pending')) return 'pending';
   return 'success';
 }
 
@@ -449,8 +459,11 @@ export function restartCi(pr, unscheduled, step, { config = operatorConfig(), ru
 }
 
 /** One deciding run's state in the contract, by the same conclusion classes `ciFromRuns` uses. */
-function runState(run) {
+function runState(run, config, head) {
+  const required = config.requiredWorkflows?.includes(run.workflowName);
+  if (required && (!head || run.headSha !== head)) return 'none';
   if (run.status !== 'completed') return 'pending';
+  if (required) return run.conclusion === 'success' ? 'success' : 'failure';
   return FAILED_RUN.has(run.conclusion) ? 'failure' : 'success';
 }
 
@@ -460,8 +473,8 @@ function runState(run) {
  */
 export function checks(sha, run = gh, config = operatorConfig()) {
   if (!/^[0-9a-f]{7,40}$/.test(sha ?? '')) throw new UsageError(`checks needs a commit sha (got ${sha})`);
-  const runs = JSON.parse(run(['run', 'list', '--commit', sha, '--limit', '100', '--json', 'databaseId,attempt,workflowName,status,conclusion,createdAt,url']));
-  return { sha, state: ciFromRuns(runs, config), runs: decidingRuns(runs, config).map((entry) => ({ name: entry.workflowName, state: runState(entry), url: entry.url })) };
+  const runs = readRuns(sha, run);
+  return { sha, state: ciFromRuns(runs, config, sha), runs: decidingRuns(runs, config).map((entry) => ({ name: entry.workflowName, state: runState(entry, config, sha), url: entry.url })) };
 }
 
 const THREADS_QUERY = 'query($owner:String!,$name:String!,$number:Int!,$endCursor:String){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100,after:$endCursor){nodes{id isResolved path line comments(first:100){nodes{author{login} body createdAt}}} pageInfo{hasNextPage endCursor}}}}}';
@@ -752,7 +765,7 @@ export function readPullRequests(run = gh) {
 
 /** Workflow runs on one commit; Actions keeps every attempt, discovery's `ciFromRuns` takes the latest. */
 export function readRuns(head, run = gh) {
-  return JSON.parse(run(['run', 'list', '--commit', head, '--limit', '100', '--json', 'databaseId,attempt,workflowName,status,conclusion,createdAt,startedAt']));
+  return JSON.parse(run(['run', 'list', '--commit', head, '--limit', '100', '--json', 'databaseId,attempt,workflowName,status,conclusion,createdAt,startedAt,headSha,url']));
 }
 
 /** Unresolved review threads on one PR, every page: a merge refuses while any stands, so resolving one asks again. */

@@ -65,6 +65,21 @@ or `operator-implement`'s result (`operator-contract` > Product review); `produc
 the product review job's result; an owner answer resumes the asking operation. A product review
 report is a stage report like any other: it moves row 11's key and the owner-input cutoff.
 
+## Queue admission
+
+Read `operator_config` on each pass. With `queueAdmission: paused`, emit neither a `queue` nor
+a `clarify-queue` request, including issue intake and hand-off adoption, even with free slots.
+Keep routing every `pr-<n>`, including close, resumed answers, clarification in progress, QA
+admission and merge. The same guard applies by hand and just before a queued selection writes.
+A pause leaves slots, rankings and `quotas` unchanged. The default `open` uses the ordinary gates
+below. When reopening, include the project's last admission-change revision in selection keys
+so a job that yielded to the pause cannot suppress an unchanged candidate.
+
+Apply `admitQueueRequests(next, config, revision)` from `scripts/queue-items.mjs` to the final request list.
+Pass the same revision on each pass until admission changes. It adds `:admit-<revision>` only to
+selection keys. Projects without pause support can omit the revision and keep their keys.
+The runtime does not read this setting. Wire it into project discovery before relying on the pause.
+
 ## Queues
 
 | Subject | When | Request |
@@ -92,6 +107,61 @@ read fails the discovery run like any other forge read.
 
 Clarification candidates rank by: the queue item field `clarifyFirst: true` first, then the
 `flow_queue` folder order, then the item's priority, then how many items wait on it.
+
+## Repository items
+
+A project opts in through profile `flow_queue` and its discovery command. Existing file queues and
+issue sources keep their selection rules. The project supplies the active roots, archive roots,
+key and entry naming rules, metadata, eligibility, order, approval policy and archive procedure.
+Use the same resolver for discovery, intake and clarification.
+
+- Each direct child of an active root is a potential item. A file is its own entry. A folder has
+  exactly one direct requirements entry. Its plan, decision notes, evidence and subfolders belong
+  to that item. Never glob those documents as independent candidates. Read the full integration
+  tree, including unchanged entries. Fail on ambiguous identity or a missing entry.
+- Bind each item to a unique, durable `key`. Moving it or editing its plan keeps the key. Record
+  the key, entry link and purpose (delivery or clarification) on its pull request and in the
+  project's trusted record. Resolve by key on each retry. A path or editable body alone cannot
+  prove a delivery. Include the key and changes to selection inputs in the queue fingerprint.
+- Exclude archive roots and archived keys from both queues. Any open attempt holds the key.
+  A merged **delivery** retires it immediately, even while archival waits. A merged clarification
+  preserves the item for delivery. A closed attempt follows the project's rejection or cancellation
+  rules. If the record cannot be read, stop selection.
+- An item waiting for a decision goes to clarification only. Record the question and its answer
+  with the same item, preserving original requirements. Readiness allows selection. Where the
+  project requires plan approval, check the approval for the current plan separately. Neither a
+  queue state, a clarification answer nor a merged documentation PR grants it.
+
+`scripts/queue-items.mjs` exports `queueCandidates(files, options)` for that resolver. Pass the
+repository-relative file paths (forward slashes), `roots` and optional `archiveRoots` (the most
+specific active root wins, an archive always wins), `archivedKeys` and trusted `links` as below.
+The project supplies the following functions.
+
+| Function | Returns |
+|---|---|
+| `keyOf(path, kind)` | Stable key for this `file` or `folder`, or null to ignore it |
+| `isEntry(file, key)` | Whether this direct child is the folder's requirements entry |
+| `route({ key, path, entry })` | `intake`, `clarify` or null from the project's queue metadata and eligibility rules |
+
+The result is `{ intake, clarify }`, two lists of `{ key, path, entry }`. Rank them by project
+policy before selecting. For path-based clarification input send the entry paths and resolve
+each back to the same key before acting. A file's `path` and `entry` coincide.
+
+### After delivery merges
+
+The project maintains trusted links `{ key, kind: delivery|clarification, pr, state: open|closed|merged,
+mergeCommit }` from the reservation and live forge evidence. Keep the delivery link across the
+merge, including a merge outside the pipeline. Only a confirmed delivery into the intended base
+can trigger archival. Record its merge SHA. Missing confirmation stops archival.
+
+When configured in `flow_queue`, project maintenance reads
+`pendingArchives(links, { archivedKeys, pendingKeys })` from the same script. It returns one
+`{ key, pr, mergeCommit }` per merged delivery still due. Recheck the key and merge on the updated
+integration branch. Move the entire item with its history and answers, keeping its key resolvable.
+Reuse a matching archive or pending maintenance PR. Refuse a different item at the destination or
+a source changed since delivery. Serialize by key and recheck before writing. Follow the project's
+branch policy for this separate change. Never push to the reviewed branch or reopen the delivery.
+If the write fails, report the merge SHA and pending archive separately. Retry only maintenance.
 
 ## Send-back order
 
@@ -182,7 +252,7 @@ A new head starts over. The marker is the pipeline's own writing, never owner in
 |---|---|---|---|
 | `pr` | number | discovery, every PR request | every phase skill |
 | `head` | sha | discovery; a hand-off `next` | every phase skill |
-| `ci` | `none\|pending\|success\|failure` | discovery: the latest attempt of each `ciWorkflows` run for the head; any failed or cancelled -> `failure`, else any queued or running -> `pending`, else all succeeded -> `success`; no run -> `none` | implement, verify, merge, clarify |
+| `ci` | `none\|pending\|success\|failure` | discovery: `forge-contract.md` > Workflow evidence, including `requiredWorkflows` at this head | implement, verify, merge, clarify |
 | `qa` | QA state | discovery | verify |
 | `milestone` | title | discovery | every phase skill |
 | `handoff` | number | discovery, a hand-off adoption (Queues) | intake |
@@ -253,4 +323,4 @@ means not available.
 `STALE_CLAIM_CASES` and throws naming the first it answers wrongly; `assertHeldClaims(heldClaim)` does
 the same for the held-claim decision and `HELD_CLAIM_CASES`; `digestExclusions(<profile
 digest_exclude value>, <operator_config>)` returns the blocks a digest removes and throws when
-`digestExclude` names others.
+`digestExclude` names others. `scripts/queue-items.test.mjs` exercises repository items, paused admission and archive retries against a sample project policy.

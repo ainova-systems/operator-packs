@@ -19,6 +19,14 @@ profile `operator_discover --owner-input <n>` lists - discovery's own filter, ne
 report (`references/discovery-contract.md`) - so a skill and discovery never disagree on what the owner said. The state labels, success
 factors, their freshness and the stage report envelope are `references/pr-state.md`.
 
+## Repository queue
+
+Follow `references/discovery-contract.md` > Queue admission and Repository items for both delivery
+and clarification. Profile `flow_queue` owns the project rules. For a folder item, carry its key
+and entry link through every hand-off. Resolve the plan and answer record within that same item.
+Keep its original requirements intact. A clarification merge settles questions. Only a delivery
+merge retires the key and can trigger the project's separate archive procedure.
+
 ## Delegated steps
 
 A phase skill owns when a pull request moves and who holds it; the work of each step is a skill the
@@ -241,7 +249,7 @@ the label that stands.
    merge.
 
 When intake itself cannot choose because every candidate needs the owner, it asks nowhere on a
-PR: it records each exact question on its queue item, the way profile `flow_queue` marks an item as
+PR: it records each exact question with its queue item, the way profile `flow_queue` marks an item as
 waiting for a decision, and ends `noop` naming them. An issue never needs this: it is taken, and its
 questions are asked on its pull request.
 

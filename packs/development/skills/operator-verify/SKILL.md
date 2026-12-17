@@ -54,7 +54,11 @@ of `operator.yaml`. Load the `operator-contract` skill first.
    On `owner:revalidate`, remove `ai:verified` and run profile `verify_skill` again even when a same-head
    report stands; prior evidence is also invalid after the deployment was reset or the steps digest
    changed. Run profile `verify_skill` through profile `judge_runner`, post the report unchanged, and write
-   `ai:verified` only when its verdict passes. After a pass, post one note recording the steps it
+   `ai:verified` only for a pass covering every mandatory step at the live head and steps digest
+   (`operator-contract` > `references/pr-state.md`). Re-read both after judging. A skipped step
+   or stale verdict clears the factor. On a moved head or digest, release the claim and end
+   `noop`. Return a defect through step 4. If a mandatory step could not run, release the claim
+   and end `failed` naming the blocker. After a pass, post one note recording the steps it
    verified - `Verified steps: <digest>`, then `<!-- operator:verified <digest> -->` before the note
    marker, the digest from profile `operator_discover --steps-digest <n>` - so discovery asks again
    when the steps are edited later. Close every open ticket this head is verified to fix, before the
@@ -75,7 +79,10 @@ of `operator.yaml`. Load the `operator-contract` skill first.
    step 4 with the report as evidence, or, when the report names an owner question, asks it with
    `resume: verify`. The same engine fallback as step 6 applies.
 7. **Complete or yield.** Re-read owner input, the freshness of every factor profile
-   `pr_success_factors` declares, and CI at the same head. New
+   `pr_success_factors` declares, and `forge_cli checks <head>` at the same head. Check every
+   `requiredWorkflows` result individually. A missing or skipped mandatory run blocks completion
+   (`operator-contract` > `references/forge-contract.md` > Workflow evidence). Route a fix through
+   step 4 or release the claim and end `noop` naming the evidence still needed. New
    input is triaged first. A missing or stale review, or `ai:approved` when it is declared, returns to
    `development` through step 4 (its evidence names the factor), so implementation requests that stage;
    a missing or stale `ai:ux-approved` takes step 6a. CI pending → release the claim, `noop`. Every criterion passed, every

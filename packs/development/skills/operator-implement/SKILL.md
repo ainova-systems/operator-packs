@@ -34,7 +34,7 @@ round runs, the claim, the hand-off to review and the move to `verification`. Lo
    reviewed and verified again on its way back. The claim edit also removes an `ai:manual` or
    `ai:failed` the owner has answered. Reconcile the slot with the live head
    (`operator-contract` > The slot stays with its pull request): local commits ahead of it are this
-   round's work to bring up to date, gate and push. Read CI from the head's checks
+   round's work to bring up to date, gate and push only after step 3's approval check. Read CI from the head's checks
    (profile `forge_cli checks <head>`, the latest attempt of each workflow), the latest `## Code review` and
    `## Verification` reports (profile `forge_cli notes <n>`), owner input newer than the last stage
    report (profile `operator_discover --owner-input <n>`) and every unresolved review thread
@@ -49,6 +49,10 @@ round runs, the claim, the hand-off to review and the move to `verification`. Lo
    fix each blocker and concern, and put one that needs a decision only the owner can make to the
    owner (`operator-contract` > Asking the owner) - never hand the same head to the product review
    again before they answer.
+   For a folder, resolve the delivery key, entry, recorded answers and plan at this head
+   (`operator-contract` > Repository queue). Before any implementation or push, recheck any plan
+   approval profile `flow_queue` requires. Missing or stale approval goes back to the owner
+   (`resume: implement`). Continue on this PR branch, preserving its reviewed commits and item.
    The plan is on the queue item (or profile `flow_plan`'s file); a pull request without a queue item
    keeps it in its body's `## Plan` section, and a handed-off one plans only the remaining work from
    its current head, whose existing commits count as implementation.

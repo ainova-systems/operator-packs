@@ -30,9 +30,11 @@ Default label names: `processing` `ai:processing`, `accepted` `owner:accepted`, 
 | `clarifySlots` | `[]` (no clarification) | Slots that only clarify queue items waiting on an owner decision; requires `milestones.clarification` |
 | `clarifyCandidates` | `5` | How many ranked clarification candidates discovery offers |
 | `readyLimit` | unset (no QA admission: pull requests open ready) | How many ready pull requests may hold a QA environment at once; intake then opens drafts and `operator-verify` promotes the oldest |
+| `queueAdmission` | `open` | `paused` stops both queue selections, leaving operations on existing pull requests running. Discovery and the phase skills enforce it independently of quotas (`discovery-contract.md` > Queue admission) |
 | `quotas` | `{}` | Open pipeline pull requests allowed per queue source, `{ "<source>": <n> }`; the issue source counts the pull requests that close a queue issue |
 | `issues` | unset (no issue queue) | `{ "label": "<label>", "source": "<name>" }`: open issues carrying the label are queue items of that source, in the place profile `flow_queue` gives the source (last when it names none). Only a trusted issue is taken (`forge-contract.md` > Trust); `source` is required once the key is set. Without `label`, every open issue is a queue item, and only one an `allowedAuthors` account opened is trusted; a `quotas` entry for the source keeps issues from taking every slot |
 | `ciWorkflows` | every workflow run on the head | The workflow names whose runs decide CI for a head |
+| `requiredWorkflows` | `[]` | Workflow names that must each run successfully on the current head, even outside `ciWorkflows`. See `forge-contract.md` > Workflow evidence |
 | `ciStallMinutes` | `90` | Minutes a deciding run may stay queued with no job before discovery restarts it (`discovery-contract.md` > Stalled CI); `0` turns the restart off |
 | `heldClaimMinutes` | `60` | Minutes, a positive number, a `processing` label no runtime run holds may stand, with nothing working in its slot, before the owner is asked on the pull request (`discovery-contract.md` > Held claims); `held-claim` fails on any other value |
 | `questionMarker` | `operator:question` | The marker an owner question carries (`operator-contract` > Asking the owner) |

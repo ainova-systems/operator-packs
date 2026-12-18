@@ -57,6 +57,19 @@ comments whose `authorRole` is `owner` or `member`.
 `--takeover` is the one way past a standing claim, and a skill uses it only where `operator-contract`
 lets a run take over its own earlier claim or a stale one.
 
+## Workflow evidence
+
+Read `checks <full head SHA>`. In project discovery using the GitHub helpers, pass the same
+head to `ciFromRuns(readRuns(head), config, head)`. The latest run and attempt of each workflow in
+`ciWorkflows` (default all) and `requiredWorkflows` decides. An optional workflow can be skipped.
+
+For each name in `requiredWorkflows`, require a completed success at that exact head. A skipped,
+neutral, cancelled or otherwise unsuccessful completion is `failure`. Missing or wrong-head
+evidence is `none`. A run still in progress is `pending`. Aggregate in that order, then `success`
+only if all deciding runs passed. With no deciding run the result is `none`.
+This checks workflows. A green workflow cannot prove that a mandatory job or verification step
+inside it ran. The project must expose that evidence separately or make the workflow fail on a skip.
+
 ## Exit codes
 
 | Code | Meaning |

@@ -33,7 +33,10 @@ Merge applies the owner's acceptance to one verified head; it is the `merge` ope
    digest and any QA invalidation included). Every
    required check green on this head, no unresolved thread, no outstanding change request, and
    profile `merge_skill`'s guards. Discovery's input and an aggregate status do not prove a required check
-   passed; unreadable, missing, cancelled or pending evidence cannot pass, and a token that cannot
+   passed. Re-read `forge_cli checks <head>` and the latest verification report. Require a current
+   success for each mandatory workflow and a passing observation for each mandatory step
+   (`operator-contract` > `references/pr-state.md`). Skipped, unreadable, missing, cancelled,
+   stale or pending evidence cannot pass. A token that cannot
    read a check never leads to a new login or a bypass.
 4. **Validate the business gates** profile `merge_gates` names, against the diff, the plan and the
    deployment notes, with their stated owner-acceptance exceptions; `owner:accepted` alone does not
@@ -50,6 +53,10 @@ Merge applies the owner's acceptance to one verified head; it is the `merge` ope
    `operator_config` sets `issues`, close each issue the pull request `closes` that is still open: the
    platform closes one only on a merge into its default branch. `forge_cli issue close <n> --reason completed` with the comment `Closed by the merge of
    #<pr> (<merge SHA>).` and the note marker; one already closed is left as it is.
+   For a repository item, preserve the confirmed delivery link and merge SHA for project
+   maintenance (`operator-contract` > `references/discovery-contract.md` > After delivery merges).
+   Where profile `flow_queue` enables archival, hand off the key and merge evidence after sync.
+   Report an archive failure separately. Never retry the merge or push to the reviewed branch.
 6. **Report a refusal.** Stale evidence or an unmet gate → one comment naming exactly what is stale
    and which stage must refresh it, ending with the note marker, then `noop`. Reuse an identical
    standing refusal instead of repeating it. A command or cleanup failure is `failed` with its

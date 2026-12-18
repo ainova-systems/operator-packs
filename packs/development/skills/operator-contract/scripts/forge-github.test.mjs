@@ -93,6 +93,32 @@ test('checks judge only the deciding workflows, exactly as discovery does', () =
   assert.throws(() => checks('not-a-sha', run), /commit sha/);
 });
 
+test('a mandatory workflow needs an explicit success on this head, even outside the optional workflow filter', () => {
+  const config = { ciWorkflows: ['preview'], requiredWorkflows: ['build'] };
+  const head = 'a'.repeat(40);
+  const build = { workflowName: 'build', databaseId: 1, attempt: 1, headSha: head, status: 'completed', conclusion: 'success', createdAt: '2026-01-01T10:00:00Z', url: 'u' };
+  const preview = { ...build, workflowName: 'preview', conclusion: 'skipped' };
+  const result = (...runs) => {
+    const { run, calls } = fake({ 'run list': JSON.stringify([preview, ...runs]) });
+    const answer = checks(head, run, config);
+    assert.ok(calls[0].at(-1).split(',').includes('headSha'));
+    assert.equal(answer.state, ciFromRuns([preview, ...runs], config, head));
+    return answer;
+  };
+  assert.equal(result(build).state, 'success');
+  assert.equal(result().state, 'none');
+  assert.equal(result({ ...build, headSha: 'b'.repeat(40) }).state, 'none');
+  assert.equal(result({ ...build, headSha: undefined }).state, 'none');
+  assert.equal(ciFromRuns([build], config), 'none');
+  assert.equal(result({ ...build, status: 'queued' }).state, 'pending');
+  for (const conclusion of ['skipped', 'neutral', 'cancelled', 'failure', null]) {
+    const answer = result({ ...build, attempt: 2, conclusion }, build);
+    assert.equal(answer.state, 'failure');
+    assert.equal(answer.runs.find((run) => run.name === 'build').state, 'failure');
+  }
+  assert.equal(ciFromRuns([build], { requiredWorkflows: ['build', 'test'] }, head), 'none');
+});
+
 test('threads are read on every page, filtered to unresolved on request, and resolved with a reply', () => {
   const node = (id, resolved) => JSON.stringify({ id, isResolved: resolved, path: 'a.ts', line: 3, comments: { nodes: [{ author: { login: 'r' }, body: 'fix', createdAt: 't' }] } });
   const { run, calls } = fake({ 'api graphql --paginate': `${node('T1', false)}\n${node('T2', true)}\n` });
@@ -353,6 +379,10 @@ test('without an operator configuration the script refuses with a usage error', 
 
 test('the example configuration is complete, and a missing required key is refused by name', () => {
   assert.equal(checkOperatorConfig(EXAMPLE), EXAMPLE);
+  assert.throws(() => checkOperatorConfig({ ...EXAMPLE, queueAdmission: 0 }), /queueAdmission/);
+  assert.throws(() => checkOperatorConfig({ ...EXAMPLE, requiredWorkflows: 'build' }), /requiredWorkflows/);
+  assert.throws(() => checkOperatorConfig({ ...EXAMPLE, requiredWorkflows: [''] }), /requiredWorkflows/);
+  assert.doesNotThrow(() => checkOperatorConfig({ ...EXAMPLE, queueAdmission: 'paused', requiredWorkflows: ['build'] }));
   const without = (mutate) => { const copy = structuredClone(EXAMPLE); mutate(copy); return copy; };
   assert.throws(() => checkOperatorConfig(without((c) => delete c.labels.processing)), /missing required key labels\.processing/);
   assert.throws(() => checkOperatorConfig(without((c) => delete c.milestones.mergeQueue)), /missing required key milestones\.mergeQueue/);

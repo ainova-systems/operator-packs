@@ -23,12 +23,14 @@ the `operator-contract` skill first: input, result, claim and markers follow it.
    the input, require OPEN, and check owner labels and claims. A moved head, changed milestone,
    `owner:onhold`, or another run's `ai:processing` (a HELD report, `operator-contract`) ends `noop` with its reason. Cancellation
    outranks rejection; without either label, `noop`. Require a clean slot; preserve foreign work.
-   With `input.handoff`, adopt that pull request instead (step 7).
+   For subject `queue`, `queueAdmission: paused` ends `noop` before adoption or selection
+   (`operator-contract` > Repository queue). With `input.handoff`, adopt that pull request instead (step 7).
 2. **Read the queue.** For `queue`, run profile `sync_base_skill` (default `git-to-base`), then re-read all open PRs, their queue
    references and changed files (profile `forge_cli pr list` and `pr files <n>`). Check that `<slot>` is free: no open PR in a pipeline milestone has it as its slot
    (`operator_config` `slots` lists the slots; `operator-contract` > The slot stays with its pull request). Read candidates on the freshly fetched integration branch,
    in the order profile `flow_queue` defines, with its eligibility rules; never rerank what it
-   orders. With `operator_config` `issues` set, the open issues `forge_cli issue list` returns are queue
+   orders. Resolve a repository item once by key, reading its entry and any existing plan or
+   decisions. Exclude open attempts, delivered keys and archives as discovery does. With `operator_config` `issues` set, the open issues `forge_cli issue list` returns are queue
    items of source `issues.source`, in the place `flow_queue` gives that source (last when it names
    none): only those `issueCandidates` keeps (`operator-contract` > `references/discovery-contract.md` >
    Queues), never an untrusted one, whatever its label. Each open queue issue `issueCleanup` keeps is
@@ -46,7 +48,8 @@ the `operator-contract` skill first: input, result, claim and markers follow it.
    its pull request: it is taken, and `operator-plan` asks the owner there. Read the likely implementation scope; a different filename does not
    prove independence. Nothing pickable → put every candidate's skip reason in the result message
    and end `noop`. Every candidate needing the owner → the contract's "intake itself cannot choose".
-4. **Open the selected attempt.** Re-check that the slot is free, quotas and overlap immediately before branching.
+4. **Open the selected attempt.** Immediately before branching, re-read admission, the selected
+   key's eligibility, slot, quotas and overlap. A pause or a lost candidate ends `noop`.
    Create `<prefix><slot>-<slug>` (profile `branch_prefixes`: the bugfix prefix for a defect) from
    the freshly fetched integration branch (profile `integration_branch`) with `git checkout --no-track -b`,
    and verify HEAD equals it before the first commit. Make exactly one reservation commit,
@@ -54,7 +57,8 @@ the `operator-contract` skill first: input, result, claim and markers follow it.
    `-u origin <branch>`. On retry, recover the existing branch and PR; never duplicate them.
    Call profile `open_pr_skill` (default `git-open-pr`) with the PR opened as a draft whenever `operator_config` sets `readyLimit`,
    whatever count the project's own opening policy reads: QA capacity goes only to drafts
-   `operator-verify` admits oldest-first, never to an empty reservation. Link the queue item, take
+   `operator-verify` admits oldest-first, never to an empty reservation. For a repository item record
+   the delivery key and entry link as discovery requires. Link the queue item, take
    verification steps from it (plan refines them), state that implementation has not started, and
    claim no passing gates. Before reserving an issue, read it again (`forge_cli issue view <n>`): it
    is taken only while that view is open, still carries the queue label (when `issues` names one) and `issueCandidates` keeps
@@ -101,6 +105,7 @@ the `operator-contract` skill first: input, result, claim and markers follow it.
      purpose, and it returns to the queue milestone; its factors are left to the freshness rules.
      Quotas and the conflict gate do not apply, because the owner chose it. Check the slot is still
      free of other pull requests.
+   - Re-read `queueAdmission` before adoption. A pause ends `noop`.
    - Bind it to the slot first, while nothing else has changed: unless its latest slot comment already names `<slot>`
      (`operator-contract` > The slot stays with its pull request), post one comment
      (`forge_cli comment`) saying the pipeline adopted it into `<slot>`, whose last lines are

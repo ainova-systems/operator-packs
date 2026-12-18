@@ -22,8 +22,9 @@ Plan captures the intended result before any implementation; it is the `plan` op
    another milestone, `owner:onhold`, or another run's `ai:processing` (a HELD report, `operator-contract`) ends `noop`.
 2. **Claim and check out** the PR branch at its live head, reconciling the slot first
    (`operator-contract` > The slot stays with its pull request). Read the linked queue item, its feature
-   documentation and any plan commits; reuse a completed capture on retry. The intake reservation is
-   not a planning commit.
+   documentation and any plan commits. For a folder, resolve the key to its requirements entry,
+   decisions and existing plan (`operator-contract` > Repository queue). Reuse a completed capture
+   on retry. The intake reservation does not count as a planning commit.
 3. **Capture the outcome.** Run only the capture of profile `flow_intake` against the item and the repository,
    answering from them what they already settle. Capture the business goal, observable acceptance
    criteria and scope exclusions. Address every recorded rejection reason, an issue's included: its
@@ -47,7 +48,8 @@ Plan captures the intended result before any implementation; it is the `plan` op
    naming its files, siblings, skills, integration points and verification. Feature-sized work gets
    its plan from profile `flow_plan`, linked from the item and the PR, never a second plan beside
    it. A real open question goes to the owner (`resume: plan`); commit settled planning first and
-   keep the milestone.
+   keep the milestone. In a folder, update the designated plan beside the requirements. Record
+   answers there or in the item's decision record, leaving the original request intact.
 5. **Publish the acceptance contract.** Fill the PR body's verification section (profile
    `verify_section`) with the captured criteria verbatim, one observable step per criterion
    (`git-open-pr` sets the same rule when core is installed). Edit the live body, keeping every
@@ -55,7 +57,9 @@ Plan captures the intended result before any implementation; it is the `plan` op
    write it back with `forge_cli pr edit <n> --body-file <file>`. Commit and push a plan written in the
    repository through profile `commit_skill`; an identical capture already published is reused, never
    committed empty.
-6. **Hand off.** All in-scope questions settled → re-check live state, then one call moves the PR
+6. **Hand off.** Where profile `flow_queue` requires plan approval, validate it against the current
+   plan and requirements. Missing or stale approval is an owner question (`resume: plan`). A ready
+   queue item cannot supply approval. With questions settled, re-check live state, then one call moves the PR
    to the development milestone and drops `ai:processing`. Result `done` with the hand-off request
    (`operator-contract`).
 

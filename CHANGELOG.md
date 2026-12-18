@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-18
+
+A folder item keeps one key from clarification to delivery, and a project can pause both queues.
+
 ### Added
 
 - Project discovery can select files and folders by stable key, pause both queues while pull requests progress, and retire delivered items before archival.

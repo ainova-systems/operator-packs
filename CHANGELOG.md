@@ -16,6 +16,8 @@ A folder item keeps one key from clarification to delivery, and a project can pa
 - Project discovery can select files and folders by stable key, pause both queues while pull requests progress, and retire delivered items before archival.
 - `requiredWorkflows` lets projects require an explicit success at the current head for each named workflow.
 
+**Updating:** both are opt-in. To use the queue helpers, import `queue-items.mjs` into the project's discovery and write the queue rules in profile `flow_queue`. A project setting `requiredWorkflows` passes the full head to `ciFromRuns`, which otherwise reports `none`.
+
 ## [0.25.0] - 2026-12-15
 
 The person answers every open pipeline question in one sitting.

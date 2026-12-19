@@ -72,16 +72,13 @@ and merge. A required workflow also needs its own success (`forge-contract.md` >
 
 **Accept-ready** = `ai:completed` plus every declared factor fresh at head.
 
-**Product aspect labels** (`operator_config` `labels.productAspects`), recommended
-`ai:architecture-ok`, `ai:ux-ok` and `ai:compatibility-ok`: each says the product review passed that
-aspect at the head its newest report names, and `ai:approved` stands only with all of them
-(`operator-contract` > Product review, *Every aspect*). Written only by
-`operator-product-review`, they follow freshness like a factor and are never one: no gate reads them,
-and `pr_success_factors` does not declare them.
-
 ## Label families
 
-A label's prefix says who decides it:
+A label marks a gate on the way to acceptance - a dedicated stage, with its own operation and report,
+whose verdict the work must earn before it is accepted (a success factor such as `ai:verified`,
+`ai:reviewed` or `ai:approved`; the issue gate's stage before admission) - or a run's state, or the
+owner's decision. Anything else is not a label: a part of one stage's verdict - an aspect, a check, a
+finding - goes in that stage's report on the pull request or issue. A label's prefix says who decides it:
 
 | Family | Means | Defined in |
 |---|---|---|

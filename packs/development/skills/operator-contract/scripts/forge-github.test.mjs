@@ -381,7 +381,7 @@ test('without an operator configuration the script refuses with a usage error', 
 test('the example configuration is complete, and a missing required key is refused by name', () => {
   assert.equal(checkOperatorConfig(EXAMPLE), EXAMPLE);
   assert.throws(() => checkOperatorConfig({ ...EXAMPLE, queueAdmission: 0 }), /queueAdmission/);
-  assert.throws(() => checkOperatorConfig({ ...EXAMPLE, labels: { ...EXAMPLE.labels, productAspects: { ux: EXAMPLE.labels.uxApproved } } }), /labels\.productAspects: ux .* is already a label/);
+  assert.throws(() => checkOperatorConfig({ ...EXAMPLE, productReview: { aspects: ['ux', 'ux'] } }), /productReview: aspects must not repeat a name/);
   assert.throws(() => checkOperatorConfig({ ...EXAMPLE, requiredWorkflows: 'build' }), /requiredWorkflows/);
   assert.throws(() => checkOperatorConfig({ ...EXAMPLE, requiredWorkflows: [''] }), /requiredWorkflows/);
   assert.doesNotThrow(() => checkOperatorConfig({ ...EXAMPLE, queueAdmission: 'paused', requiredWorkflows: ['build'] }));

@@ -1,50 +1,38 @@
 #!/usr/bin/env node
-// Product aspect labels (operator-contract > Product review): with `operator_config`
-// `labels.productAspects` set, the product review's findings may carry per-aspect verdicts, and
-// `operator-product-review` shows each aspect that passed at the reviewed head as its label. No aspect
-// is ignorable: `ai:approved` means every configured aspect passed, so an APPROVE with an aspect failed
-// or not judged is posted as a RETURN (`productVerdict`). The aspect labels only show which ones passed;
-// discovery and the merge read only `labels.approved`.
+// Product review aspects (operator-contract > Product review, *Every aspect*): with `operator_config`
+// `productReview.aspects` set, the product review judges each named aspect, `pass` or `fail`, and no
+// aspect is ignorable: `ai:approved` means every configured aspect passed at that head, so an APPROVE
+// with an aspect failed or not judged is recorded as a RETURN. The aspects are parts of one stage's
+// verdict, so they live in its report as a table, never as labels.
 //
 //   product-aspects.mjs <findings file>
-//     { verdict, route, owner_question, failed: [aspect], missing: [aspect], overruled, set: [label], clear: [label] }
+//     { verdict, route, owner_question, failed: [aspect], missing: [aspect], overruled, report }
 //
-// `set` names the label of every configured aspect the findings pass; `clear` every other configured
-// one - failed, or not judged this time. The skill writes each through profile `forge_cli factor
-// set|clear`, so a label already standing or already absent is simply written again.
+// `operator-product-review` posts `report` and records `verdict`, `route` and `owner_question`.
 
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-/** The label names every other role resolves to when the configuration leaves them unset. */
-const ROLE_DEFAULTS = { approved: 'ai:approved', uxApproved: 'ai:ux-approved', admitted: 'owner:admitted' };
 const ASPECT_NAME = /^[a-z][a-z0-9-]*$/;
 const VERDICTS = ['pass', 'fail'];
+const REVIEW_KEYS = ['aspects'];
 
-/**
- * `labels.productAspects` as `{ <aspect>: <label> }`, or null when unset; throws naming the first value it
- * cannot use. A label is refused when another role already names it (`labels.approved` and
- * `labels.uxApproved` included, at their defaults), when two aspects share it, or when it is the queue
- * label or an issue gate stage label: one label, one writer.
- */
+/** `productReview.aspects`, the configured aspect names in order, or null when unset; throws naming the first value it cannot use. */
 export function aspectSettings(config) {
-  const aspects = config?.labels?.productAspects;
-  if (aspects === undefined || aspects === null) return null;
-  const fail = (what) => { throw new Error(`labels.productAspects: ${what} (references/operator-config.md)`); };
-  if (typeof aspects !== 'object' || Array.isArray(aspects)) fail('must be an object');
-  const roles = { ...ROLE_DEFAULTS, ...config.labels };
-  delete roles.productAspects;
-  const taken = new Set([...Object.values(roles), config.issues?.label, ...Object.values(config.issueGate?.labels ?? {})].filter((name) => typeof name === 'string' && name));
-  for (const [aspect, label] of Object.entries(aspects)) {
-    if (!ASPECT_NAME.test(aspect)) fail(`aspect ${JSON.stringify(aspect)} must be a lower-case name`);
-    if (typeof label !== 'string' || !label) fail(`${aspect} must be a label name`);
-    if (taken.has(label)) fail(`${aspect} ${label} is already a label the pipeline reads or writes`);
-    taken.add(label);
-  }
-  return { ...aspects };
+  const review = config?.productReview;
+  if (review === undefined || review === null) return null;
+  const fail = (what) => { throw new Error(`productReview: ${what} (references/operator-config.md)`); };
+  if (typeof review !== 'object' || Array.isArray(review)) fail('must be an object');
+  for (const key of Object.keys(review)) if (!REVIEW_KEYS.includes(key)) fail(`unknown key ${key}`);
+  if (review.aspects === undefined) return null;
+  const aspects = review.aspects;
+  if (!Array.isArray(aspects) || aspects.length === 0) fail('aspects must list aspect names');
+  for (const name of aspects) if (typeof name !== 'string' || !ASPECT_NAME.test(name)) fail(`aspect ${JSON.stringify(name)} must be a lower-case name, written in full`);
+  if (new Set(aspects).size !== aspects.length) fail('aspects must not repeat a name');
+  return [...aspects];
 }
 
-/** The findings' `aspects`, `[{ name, verdict: pass|fail, note? }]`; none when absent. Throws on any other shape. */
+/** The findings' `aspects`, `[{ name, verdict: pass|fail, note }]`; none when absent. Throws on any other shape. */
 export function readAspects(findings) {
   const aspects = findings?.aspects;
   if (aspects === undefined || aspects === null) return [];
@@ -56,51 +44,55 @@ export function readAspects(findings) {
   });
 }
 
-/**
- * The aspect labels to write for one report: an aspect's label is set only when the findings pass it and
- * none fails it; every other configured label is cleared. An aspect the configuration names no label for
- * writes nothing.
- */
-export function aspectLabels(settings, aspects) {
-  if (!settings) return { set: [], clear: [] };
-  const passed = new Set(aspects.filter((a) => a.verdict === 'pass').map((a) => a.name));
-  for (const a of aspects) if (a.verdict === 'fail') passed.delete(a.name);
-  const set = [];
-  const clear = [];
-  for (const [aspect, label] of Object.entries(settings)) (passed.has(aspect) ? set : clear).push(label);
-  return { set, clear };
+/** One configured aspect's verdict: a `fail` anywhere outranks a `pass`; null when none was given. */
+function verdictOf(aspects, name) {
+  const given = aspects.filter((a) => a.name === name);
+  return given.find((a) => a.verdict === 'fail') ?? given[0] ?? null;
+}
+
+const cell = (text) => String(text ?? '').replace(/\s+/g, ' ').replace(/\|/g, '\\|').trim();
+
+/** The aspect table for the report: one row per configured aspect, `none` where the review gave no verdict. */
+export function aspectTable(configured, aspects) {
+  const rows = configured.map((name) => {
+    const given = verdictOf(aspects, name);
+    return `| ${name} | ${given ? given.verdict : 'none'} | ${cell(given?.note)} |`;
+  });
+  return ['| Aspect | Verdict | Note |', '|---|---|---|', ...rows].join('\n');
 }
 
 /**
- * The verdict the product review's poster records: the reviewer's, unless it says `APPROVE` while a
- * configured aspect failed or has no verdict - then `RETURN` (`overruled`), to `development` when an
- * aspect failed, otherwise to the owner, whose answer has the same head reviewed again. A `RETURN` keeps
- * the reviewer's route and question. `failed` and `missing` list the configured aspects not passed.
+ * The verdict the poster records and the report it posts. The reviewer's verdict stands unless it is
+ * `APPROVE` while a configured aspect failed or has no verdict: then `RETURN` (`overruled`), to
+ * `development` when an aspect failed, otherwise to the owner, whose answer has the head reviewed again.
+ * The report keeps the reviewer's text after its first two lines; the aspect table, and for an overruled
+ * approval one finding per aspect not passed, follow the `head:` line.
  */
-export function productVerdict(settings, findings) {
+export function productVerdict(configured, findings) {
   const aspects = readAspects(findings);
-  const labels = aspectLabels(settings, aspects);
-  const verdict = findings?.verdict;
-  const configured = Object.keys(settings ?? {});
-  const failed = configured.filter((name) => aspects.some((a) => a.name === name && a.verdict === 'fail'));
-  const missing = configured.filter((name) => !failed.includes(name) && !aspects.some((a) => a.name === name && a.verdict === 'pass'));
-  const base = { route: findings?.route ?? 'none', owner_question: findings?.owner_question ?? '', failed, missing, ...labels };
-  if (verdict !== 'APPROVE' || failed.length + missing.length === 0) return { verdict, ...base, overruled: false };
-  return {
-    verdict: 'RETURN',
-    ...base,
-    route: failed.length > 0 ? 'development' : 'owner',
-    owner_question: failed.length > 0 ? '' : `The product review approved this head without a verdict on ${missing.map((m) => `\`${m}\``).join(', ')}, and every configured aspect must pass for \`ai:approved\`. Review it again?`,
-    overruled: true,
-  };
+  const failed = configured.filter((name) => verdictOf(aspects, name)?.verdict === 'fail');
+  const missing = configured.filter((name) => !verdictOf(aspects, name));
+  const overruled = findings?.verdict === 'APPROVE' && failed.length + missing.length > 0;
+  const verdict = overruled ? 'RETURN' : findings?.verdict;
+  const route = overruled ? (failed.length > 0 ? 'development' : 'owner') : (findings?.route ?? 'none');
+  const owner_question = overruled
+    ? (failed.length > 0 ? '' : `The product review approved this head without a verdict on ${missing.map((m) => `\`${m}\``).join(', ')}, and every configured aspect must pass for \`ai:approved\`. Review it again?`)
+    : (findings?.owner_question ?? '');
+  const [, head = '', ...rest] = String(findings?.report ?? '').split('\n');
+  const notes = overruled
+    ? ['', ...failed.map((name) => `- Aspect \`${name}\` failed, so the review cannot approve this head.`), ...missing.map((name) => `- Aspect \`${name}\` has no verdict, so the review cannot approve this head.`)]
+    : [];
+  const report = [`## Product review (change) - ${verdict}`, head, '', aspectTable(configured, aspects), ...notes, ...rest].join('\n');
+  return { verdict, route, owner_question, failed, missing, overruled, report };
 }
 
 function main() {
   const [file] = process.argv.slice(2);
   if (!file) throw new Error('usage: product-aspects.mjs <findings file>');
   if (!process.env.OPERATOR_CONFIG) throw new Error('OPERATOR_CONFIG must name the operator configuration file (profile operator_config)');
-  const config = JSON.parse(readFileSync(process.env.OPERATOR_CONFIG, 'utf8'));
-  const result = productVerdict(aspectSettings(config), JSON.parse(readFileSync(file, 'utf8')));
+  const configured = aspectSettings(JSON.parse(readFileSync(process.env.OPERATOR_CONFIG, 'utf8')));
+  if (!configured) throw new Error('operator_config sets no productReview.aspects');
+  const result = productVerdict(configured, JSON.parse(readFileSync(file, 'utf8')));
   process.stdout.write(`${JSON.stringify(result)}\n`);
 }
 

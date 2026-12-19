@@ -20,8 +20,7 @@
     "handoff": "pipeline:handoff",
     "approved": "ai:approved",
     "uxApproved": "ai:ux-approved",
-    "admitted": "owner:admitted",
-    "productAspects": { "architecture": "ai:architecture-ok", "ux": "ai:ux-ok", "compatibility": "ai:compatibility-ok" }
+    "admitted": "owner:admitted"
   },
   "allowedAuthors": ["OWNER", "MEMBER", "COLLABORATOR"],
   "slots": ["d1", "d2", "d3"],
@@ -43,6 +42,7 @@
     "assess": "operator-judge-issue",
     "labels": { "screened": "operator:screened", "flagged": "operator:flagged", "rejected": "operator:rejected" }
   },
+  "productReview": { "aspects": ["architecture", "user-experience", "compatibility"] },
   "ciWorkflows": ["Build"],
   "requiredWorkflows": [],
   "questionMarker": "operator:question",

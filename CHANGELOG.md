@@ -7,15 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-An issue's stage in the issue gate shows in the issue list, and the product review shows which aspects passed.
+An issue's stage in the issue gate shows in the issue list, and the product review judges every configured aspect before it approves.
 
 ### Added
 
 - Issue gate stage labels (`operator_config` `issueGate.labels`, `operator-contract` > Issue gate): `{ screened, flagged, rejected }`, recommended `operator:screened`, `operator:flagged`, `operator:rejected`. After each verdict the gate keeps exactly one of them on the issue - the worst verdict on its current text, `decline` counting as rejected and `concerns` as flagged - and removes the others. The labels are a view: discovery and admission still read only the verdict comments. The forge's `gate` gains `judged`, the current text's newest verdict per stage.
-- Product aspect labels (`operator_config` `labels.productAspects`, `operator-contract` > Product review): `{ "<aspect>": "<label>" }`, recommended `ai:architecture-ok`, `ai:ux-ok`, `ai:compatibility-ok`. The product review's findings may carry `aspects`, a `pass` or `fail` per aspect; `operator-product-review` sets the label of each passed aspect for the reviewed head and clears the others (`product-aspects.mjs`). No aspect is ignorable: with the key set, `ai:approved` is written only when every configured aspect passed, and an `APPROVE` that leaves one failed or unjudged is recorded as a `RETURN`. The aspect labels go stale on a push like `ai:approved` and gate nothing themselves.
-- `pr-state.md` > Label families: `ai:*` for runs and what a stage judged, `owner:*` for the person's decisions, `operator:*` for where an issue stands.
+- Product review aspects (`operator_config` `productReview.aspects`, `operator-contract` > Product review, *Every aspect*): the aspects the product review must judge, such as `architecture`, `user-experience`, `compatibility`. The review's findings carry a `pass` or `fail` and a note per aspect, and `operator-product-review` shows them as a table in the review report. No aspect is ignorable: `ai:approved` is written only when every configured aspect passed at that head, and an `APPROVE` that leaves one failed or unjudged is recorded as a `RETURN` (`product-aspects.mjs`).
+- `pr-state.md` > Label families: a label marks only a gate on the way to acceptance (a dedicated stage's verdict), a run's state or the owner's decision; parts of one stage's verdict go in its report. `ai:*` for runs and what a stage judged, `owner:*` for the person's decisions, `operator:*` for where an issue stands.
 
-**Updating:** both are opt-in. Create the labels in the repository, then name them in `issueGate.labels` or `labels.productAspects`. Set `labels.productAspects` only once the project's product reviewer returns a verdict for each named aspect: from then on a review without one is never approved. Unset, nothing changes.
+**Updating:** both are opt-in. For stage labels, create them in the repository, then name them in `issueGate.labels`. Set `productReview.aspects` only once the project's product reviewer returns a verdict for each named aspect: from then on a review without one is never approved. Unset, nothing changes.
 
 ## [0.27.0] - 2026-12-19
 

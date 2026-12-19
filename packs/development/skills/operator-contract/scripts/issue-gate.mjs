@@ -86,7 +86,7 @@ export function gateSettings(config, base = process.cwd()) {
  */
 export const TEXT_CHECKS = {
   hiddenComment: (text) => /<!--[\s\S]*?\S[\s\S]*?-->/.test(text),
-  invisibleCharacters: (text) => /[​-‏‪-‮⁠-⁤⁦-⁩﻿]/.test(text),
+  invisibleCharacters: (text) => /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]|[\u{E0000}-\u{E007F}]/u.test(text),
   encodedPayload: (text) => /[A-Za-z0-9+/=_-]{200,}/.test(text),
   pipeToShell: (text) => /\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba|z|da)?sh\b|\b(iex|Invoke-Expression)\b/i.test(text),
   secretLike: (text) => /-----BEGIN [A-Z ]*PRIVATE KEY-----|\bgh[pousr]_[A-Za-z0-9]{36,}|\bgithub_pat_[A-Za-z0-9_]{20,}|\bAKIA[0-9A-Z]{16}\b|\bsk-[A-Za-z0-9_-]{20,}|\bxox[abprs]-[A-Za-z0-9-]{10,}/.test(text),

@@ -34,8 +34,8 @@ operation of `operator.yaml`. Load the `operator-contract` skill first; the stag
      request (`operator-contract`);
    - `REVISE`, or `APPROVE` with owner input from step 3: to the queue milestone, asking `plan` keyed
      `plan:<head>:plan-review-<report id>` with `evidence`: the report's URL and each owner input's URL;
-   - `REVISE` when the `## Plan review - REVISE` reports since the owner's last answer already reach
-     profile `plan_review_rounds` (default 2; `unlimited`: no budget), or `OWNER`: to the queue
+   - `REVISE` when the `## Plan review - REVISE` reports since the owner's last answer, the one just
+     posted excluded, already reach profile `plan_review_rounds` (default 2; `unlimited`: no budget), or `OWNER`: to the queue
      milestone, asking the owner (`operator-contract` > Asking the owner) `owner_question`, or for a
      spent budget whether to implement the plan as it stands or what to change, naming the findings
      still open; its wait resumes `plan`.

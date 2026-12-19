@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-19
+
+The runtime learns when a pull request's work is over, so its tabs close and its waits end.
+
 ### Added
 
 - The run that ends a pull request's work tells the runtime so (`operator-contract` > The result): `operator-merge` after a confirmed merge, `operator-intake` after closing a rejected or cancelled attempt, and `operator-clarify` after merging or closing its pull request return `endSubjects: ["pr-<n>"]`, so that pull request's per-subject tabs close, its sessions are forgotten and its open waits end. A run that finds its pull request already merged or closed ends `noop` naming it the same way.

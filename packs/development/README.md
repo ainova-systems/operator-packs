@@ -35,7 +35,7 @@ queue item in one session instead of phase by phase.
 | `operator-plan-review` | `planReview` | with profile `plan_review_skill` set, the runtime's plan review is posted: `APPROVE` goes on to Development, `REVISE` back to In Queue, `OWNER` or a spent budget to the owner (runtime only) |
 | `operator-implement` | `development` (Development) | a pushed head goes to review; the plan is complete, the head is reviewed and CI is green |
 | `operator-review` | `codeReview` (Code Review) | the runtime's review is posted: findings return it to Development, a clean review of a finished head sends it to Verification (runtime only) |
-| `operator-product-review` | `codeReview` (Code Review), or a later milestone discovery found unapproved | with profile `product_review_skill` set, the runtime's product review is posted: `APPROVE` writes `ai:approved` and the head goes on to Verification; `RETURN` sends it back to Development, In Queue or the owner (runtime only) |
+| `operator-product-review` | `codeReview` (Code Review), or a later milestone discovery found unapproved | with profile `product_review_skill` set, the runtime's product review is posted: `APPROVE` writes `ai:approved` and the head goes on to Verification; `RETURN` sends it back to Development, In Queue or the owner. With `operator_config` `productReview.aspects` set, the report shows each aspect's verdict as a table, and `ai:approved` needs every configured aspect passed (runtime only) |
 | `operator-verify` | `verification` (Verification), or a later milestone discovery found without a fresh UX review | profile `verify_skill` passed, profile `ux_review_skill` approved when it is set, and profile `outcome_skill` wrote `ai:completed` |
 | - (the owner) | `humanReview` (Human Review) | feedback returns it to Verification; `owner:accepted` sends it to merge |
 | `operator-merge` | `mergeQueue` (Merge Queue) | merged |
@@ -142,7 +142,10 @@ With `operator_config` `issueGate` set, trust is the issue gate's instead (`oper
 gate): the text is screened (deterministic checks and decision models), assessed by an agent, and
 admitted - straight in for an author holding one of `issueGate.roles` on a clean screen and a `fit`,
 otherwise by `owner:admitted` (`labels.admitted`) applied after the newest verdict. Every verdict is
-bound to the text it judged, so an edit is judged and admitted again.
+bound to the text it judged, so an edit is judged and admitted again. With `issueGate.labels` set, the
+gate also keeps one stage label on each issue - recommended `operator:screened`, `operator:flagged`,
+`operator:rejected` - so the issue list shows where each issue stands; the label is a view, and the
+verdict comments stay what admission reads.
 
 The issue holds the request and its outcome; the pull request holds the work and every question:
 

@@ -13,7 +13,7 @@ run records its verdict without judging again. It is the `product-review-verdict
 | Contract | |
 |---|---|
 | Trigger | The runtime's `product-review` job finished; `input.output` is its findings file at `input.head` |
-| Work | post the report unchanged; `ai:approved` (`labels.approved`) on `APPROVE`, cleared on `RETURN` |
+| Work | post the report unchanged; `ai:approved` (`labels.approved`) on `APPROVE`, cleared on `RETURN`; with `productReview.aspects`, the report carries the aspect table, and an `APPROVE` that leaves a configured aspect failed or unjudged is posted as a `RETURN` |
 | Evidence | the `## Product review (change) - …` comment at `head:` |
 | Next | `APPROVE` → verification (from `codeReview`), or where it stands; `RETURN` → development, queue or an owner question, by its route |
 
@@ -28,7 +28,13 @@ run records its verdict without judging again. It is the `product-review-verdict
 3. **Record.** The findings file holds `verdict`, `route`, `owner_question` and `report`, the complete
    comment. A report whose first line is not `## Product review (change) - <verdict>` (`APPROVE` or
    `RETURN`), whose next line does not start `head: <input.head>`, or a `RETURN` without a route
-   (`development`, `plan` or `owner`, the last with its question) ends `failed`. First read the owner
+   (`development`, `plan` or `owner`, the last with its question) ends `failed`. With `operator_config`
+   `productReview.aspects` set, run the `operator-contract` script `scripts/product-aspects.mjs
+   <input.output>` (with `OPERATOR_CONFIG`) next; a findings file whose `aspects` it refuses ends
+   `failed`. Its answer replaces the findings' `verdict`, `route`, `owner_question` and `report` for the
+   rest of this run (`operator-contract` > Product review, *Every aspect*): the report gains the aspect
+   table below its `head:` line, and an `APPROVE` that leaves an aspect failed or without a verdict
+   becomes a `RETURN` with one finding line per such aspect. First read the owner
    input (profile `operator_discover --owner-input <n>`) and keep it in a file beside `input.output`:
    the report becomes its cutoff, so what it lists now - input given while the review ran - goes on
    with step 4, and an attempt after the report was posted reads that file instead. Then post
@@ -62,6 +68,8 @@ post its report, and set or clear `ai:approved` as step 3 does.
 
 - The `## Product review (change)` comment names the head it judged, once per review.
 - `ai:approved` stands exactly when the newest product report is an `APPROVE` at the head.
+- With `productReview.aspects`, the report shows every configured aspect's verdict, and
+  `ai:approved` stands only when every one of them passed.
 - The pull request sits where step 4 sends it, with no claim left on it, and owner input given
   during the review went with it as evidence.
 
@@ -72,4 +80,5 @@ post its report, and set or clear `ai:approved` as step 3 does.
 
 ## Constraints
 
-- No judgment of its own and no fixes here. A factor is written only from this verdict.
+- No judgment of its own and no fixes here. A factor is written only from this verdict; turning an
+  `APPROVE` that leaves an aspect unpassed into a `RETURN` is the contract's rule, not a judgment.

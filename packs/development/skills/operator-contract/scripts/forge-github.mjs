@@ -35,7 +35,7 @@
 //          closes: [issue number] }
 //   issue = { number, url, title, body, state: open|closed, stateReason, labels, author, authorRole,
 //             createdAt, trusted, trust, closingPrs: [{ number, state }], comments?, gate? }
-//   with operator_config `issueGate` set, `gate` = { digest, step, reason, role } (issue-gate.mjs) decides `trusted`
+//   with operator_config `issueGate` set, `gate` = { digest, step, reason, role, judged } (issue-gate.mjs) decides `trusted`
 //
 // Extensions the operator skills and discovery need beyond the core contract, part of it here:
 //   pr edit <n> [--claim [--takeover]] [--milestone <title>] [--title <t>] [--body-file <f>]
@@ -65,6 +65,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gateDecision, gateSettings, gateVerdicts, issueDigest } from './issue-gate.mjs';
+import { aspectSettings } from './product-aspects.mjs';
 
 /** A command line this script cannot act on: exit 2, nothing done. */
 export class UsageError extends Error {}
@@ -116,6 +117,7 @@ export function checkOperatorConfig(config, source = 'operator configuration') {
   }
   try {
     gateSettings(config);
+    aspectSettings(config);
   } catch (error) {
     throw new UsageError(`${source}: ${error.message}`);
   }

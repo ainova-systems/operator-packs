@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   DEFAULT_CHECKS, assessComment, assessFindings, commandAsk, gateDecision, gateMarker, gateSettings, gateVerdicts, issueDigest,
-  modelFindings, modelRequest, reconcile, runAssessVerdict, runScreen, screenComment, textFindings, worst, TEXT_CHECKS,
+  modelFindings, modelRequest, reconcile, runAssessVerdict, runScreen, screenComment, stageOf, textFindings, worst, TEXT_CHECKS,
 } from './issue-gate.mjs';
 
 const CHECKS = JSON.parse(readFileSync(DEFAULT_CHECKS, 'utf8'));
@@ -209,6 +209,66 @@ test('the labels follow the gate: the question label exactly while it waits, and
   assert.deepEqual(reconcile({ labels: ['owner:question', 'owner:admitted'], gate: { step: 'wait' } }, s, LABELS), { add: [], remove: ['owner:admitted'] });
   assert.match(screenComment({ digest: D, verdict: 'pass', findings: [], scores: {}, next: 'Next.' }), /<!-- operator:gate screen [0-9a-f]{12} pass -->\n<!-- operator:note -->\n$/);
   assert.match(assessComment({ digest: D, verdict: 'fit', concerns: [], summary: '', roleAuthor: false, next: 'N.' }), /^Issue assessment: \*\*fit\*\*\. N\./);
+});
+
+const STAGES = { screened: 'operator:screened', flagged: 'operator:flagged', rejected: 'operator:rejected' };
+const STAGED = settings({ screen: { command: 'judge', models: ['a', 'b'] }, assess: 'operator-judge-issue', labels: STAGES });
+
+test('the decision names the current text\'s newest verdict of each configured stage, and the stage label shows the worst', () => {
+  assert.deepEqual(decide({}).judged, {});
+  assert.deepEqual(decide({ verdicts: [v('screen', 'flag'), v('screen', 'pass', T1), v('assess', 'fit', T2)] }).judged, { screen: 'pass', assess: 'fit' });
+  assert.deepEqual(decide({ digest: 'ffffffffffff', verdicts: [v('screen', 'pass')] }).judged, {}, 'an edit leaves the new text unjudged');
+  assert.deepEqual(decide({ verdicts: [v('assess', 'fit')] }, settings({ screen: {} })).judged, {}, 'a stage the gate does not configure is not read');
+  assert.deepEqual([stageOf({}), stageOf({ screen: 'pass' }), stageOf({ screen: 'flag' }), stageOf({ screen: 'reject' })], [null, 'screened', 'flagged', 'rejected']);
+  assert.deepEqual([stageOf({ screen: 'pass', assess: 'fit' }), stageOf({ screen: 'pass', assess: 'concerns' }), stageOf({ screen: 'pass', assess: 'decline' })], ['screened', 'flagged', 'rejected']);
+  assert.equal(stageOf({ screen: 'flag', assess: 'fit' }), 'flagged', 'a later fit never hides the screen\'s flag');
+});
+
+test('with issueGate.labels exactly the current verdict\'s stage label stands, beside the question handling', () => {
+  const gate = (step, judged) => ({ step, judged });
+  // Screen pass: screened, nothing to wait for.
+  assert.deepEqual(reconcile({ labels: [], gate: gate('assess', { screen: 'pass' }) }, STAGED, LABELS), { add: ['operator:screened'], remove: [] });
+  // Screen flag: flagged, and the question label while it waits.
+  assert.deepEqual(reconcile({ labels: [], gate: gate('wait', { screen: 'flag' }) }, STAGED, LABELS), { add: ['owner:question', 'operator:flagged'], remove: [] });
+  // Screen reject of an outside text: rejected, nothing waits.
+  assert.deepEqual(reconcile({ labels: ['owner:question'], gate: gate('rejected', { screen: 'reject' }) }, STAGED, LABELS), { add: ['operator:rejected'], remove: ['owner:question'] });
+  // An assessment's decline is a rejection too, while the owner may still admit it.
+  assert.deepEqual(reconcile({ labels: ['operator:screened'], gate: gate('wait', { screen: 'pass', assess: 'decline' }) }, STAGED, LABELS), { add: ['owner:question', 'operator:rejected'], remove: ['operator:screened'] });
+  // A label already standing is not written again.
+  assert.deepEqual(reconcile({ labels: ['operator:screened'], gate: gate('admitted', { screen: 'pass', assess: 'fit' }) }, STAGED, LABELS), { add: [], remove: [] });
+  // An issue no stage judged in its current text carries no stage label.
+  assert.deepEqual(reconcile({ labels: ['operator:flagged', 'operator:rejected'], gate: gate('screen', {}) }, STAGED, LABELS), { add: [], remove: ['operator:flagged', 'operator:rejected'] });
+  // A name left unset gets no label, and the others still follow.
+  const partial = settings({ screen: {}, labels: { rejected: 'operator:rejected' } });
+  assert.deepEqual(reconcile({ labels: ['operator:rejected'], gate: gate('wait', { screen: 'pass' }) }, partial, LABELS), { add: ['owner:question'], remove: ['operator:rejected'] });
+});
+
+test('issueGate.labels unset writes no stage label, and a name the pipeline reads elsewhere is refused', () => {
+  assert.deepEqual(BOTH.stageLabels, {});
+  assert.deepEqual(reconcile({ labels: ['operator:flagged'], gate: { step: 'assess', judged: { screen: 'pass' } } }, BOTH, LABELS), { add: [], remove: [] });
+  assert.deepEqual(STAGED.stageLabels, STAGES);
+  assert.throws(() => settings({ labels: { passed: 'x' } }), /unknown key labels\.passed/);
+  assert.throws(() => settings({ labels: { flagged: '' } }), /labels\.flagged must be a label name/);
+  assert.throws(() => settings({ labels: [] }), /labels must be an object/);
+  assert.throws(() => settings({ labels: { rejected: 'owner:question' } }), /already a label the pipeline reads/);
+  assert.throws(() => gateSettings({ ...base, issues: { source: 'Issues', label: 'pipeline:queue' }, issueGate: { labels: { screened: 'pipeline:queue' } } }), /already a label/);
+  assert.throws(() => settings({ labels: { screened: 'same', flagged: 'same' } }), /labels\.flagged same is already/);
+});
+
+test('a verdict after an edit swaps the stage label for the new text\'s', async () => {
+  // The first text was flagged; the author edits it, and the screen passes the new text.
+  const w = world([
+    issue({ step: 'screen', judged: {} }, ['operator:flagged', 'owner:question']),
+    issue({ step: 'assess', judged: { screen: 'pass' } }, ['operator:flagged', 'owner:question']),
+  ]);
+  await runScreen({ n: 7, digest: D, config: base, settings: STAGED, forge: w.forge, comment: w.comment, ask: async () => answers(0.01) });
+  assert.ok(w.calls.includes('issue edit 7 --add-label operator:screened --remove-label owner:question --remove-label operator:flagged'), w.calls.join('\n'));
+  const assessed = world([
+    issue({ step: 'assess', judged: { screen: 'pass' } }, ['operator:screened']),
+    issue({ step: 'wait', judged: { screen: 'pass', assess: 'concerns' } }, ['operator:screened']),
+  ]);
+  runAssessVerdict({ n: 7, digest: D, output: { verdict: 'concerns', concerns: ['scope'] }, config: base, settings: STAGED, forge: assessed.forge, comment: assessed.comment });
+  assert.ok(assessed.calls.includes('issue edit 7 --add-label owner:question --add-label operator:flagged --remove-label operator:screened'), assessed.calls.join('\n'));
 });
 
 test('the screen command gets one request on stdin and answers JSON; a failure fails the run rather than judging', () => {

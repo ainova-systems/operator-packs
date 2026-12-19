@@ -72,6 +72,23 @@ and merge. A required workflow also needs its own success (`forge-contract.md` >
 
 **Accept-ready** = `ai:completed` plus every declared factor fresh at head.
 
+## Label families
+
+A label marks a gate on the way to acceptance - a dedicated stage, with its own operation and report,
+whose verdict the work must earn before it is accepted (a success factor such as `ai:verified`,
+`ai:reviewed` or `ai:approved`; the issue gate's stage before admission) - or a run's state, or the
+owner's decision. Anything else is not a label: a part of one stage's verdict - an aspect, a check, a
+finding - goes in that stage's report on the pull request or issue. A label's prefix says who decides it:
+
+| Family | Means | Defined in |
+|---|---|---|
+| `ai:*` | a run's state and what a stage judged about one head | this page |
+| `owner:*` | the person's decisions | `operator-contract` > Owner labels |
+| `operator:*` | where an issue stands in the workflow, a view the pipeline writes and never reads back (the issue gate's stage labels) | `operator-contract` > Issue gate |
+
+A comment marker (`<!-- operator:… -->`, `operator-contract` > Marking the pipeline's own comments) is
+comment text, never a label, so it shares the `operator:` prefix without meaning a label.
+
 ## Stage reports
 
 Every stage records its verdict as one pull request comment and never edits an earlier one:

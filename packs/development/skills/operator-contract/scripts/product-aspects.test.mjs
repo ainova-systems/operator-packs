@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { aspectLabels, aspectSettings, readAspects } from './product-aspects.mjs';
+import { aspectLabels, aspectSettings, productVerdict, readAspects } from './product-aspects.mjs';
 
 const ASPECTS = { architecture: 'ai:architecture-ok', ux: 'ai:ux-ok', compatibility: 'ai:compatibility-ok' };
 const LABELS = { processing: 'ai:processing', accepted: 'owner:accepted', question: 'owner:question' };
@@ -30,6 +30,25 @@ test('each passed aspect gets its label; a failed one and one not judged this ti
   // An aspect the configuration names no label for writes nothing; a fail outranks a pass of the same aspect.
   assert.deepEqual(aspectLabels(SETTINGS, findings({ name: 'security', verdict: 'pass' }, { name: 'ux', verdict: 'pass' }, { name: 'ux', verdict: 'fail' })),
     { set: [], clear: Object.values(ASPECTS) });
+});
+
+test('ai:approved means every configured aspect passed: an APPROVE with one failed or unjudged is a RETURN', () => {
+  const pass = (name) => ({ name, verdict: 'pass' });
+  const all = productVerdict(SETTINGS, { verdict: 'APPROVE', route: 'none', aspects: [pass('architecture'), pass('ux'), pass('compatibility')] });
+  assert.deepEqual([all.verdict, all.overruled, all.set.length, all.clear], ['APPROVE', false, 3, []]);
+  // The reviewer approved although an aspect failed: overruled to development, and only the passed labels stand.
+  const failed = productVerdict(SETTINGS, { verdict: 'APPROVE', route: 'none', aspects: [pass('architecture'), { name: 'ux', verdict: 'fail' }, pass('compatibility')] });
+  assert.deepEqual([failed.verdict, failed.route, failed.overruled, failed.failed, failed.missing], ['RETURN', 'development', true, ['ux'], []]);
+  assert.deepEqual([failed.set, failed.clear], [['ai:architecture-ok', 'ai:compatibility-ok'], ['ai:ux-ok']]);
+  // An aspect without a verdict is never read as passed: the owner decides on a review of the same head.
+  const missing = productVerdict(SETTINGS, { verdict: 'APPROVE', route: 'none', aspects: [pass('architecture'), pass('ux')] });
+  assert.deepEqual([missing.verdict, missing.route, missing.missing], ['RETURN', 'owner', ['compatibility']]);
+  assert.match(missing.owner_question, /without a verdict on `compatibility`/);
+  assert.equal(productVerdict(SETTINGS, { verdict: 'APPROVE', route: 'none' }).missing.length, 3, 'no aspects at all');
+  // A RETURN keeps the reviewer's route, and without the setting an APPROVE stands as before.
+  const returned = productVerdict(SETTINGS, { verdict: 'RETURN', route: 'plan', aspects: [] });
+  assert.deepEqual([returned.verdict, returned.route, returned.overruled], ['RETURN', 'plan', false]);
+  assert.deepEqual([productVerdict(null, { verdict: 'APPROVE', route: 'none' }).verdict, productVerdict(null, { verdict: 'APPROVE' }).overruled], ['APPROVE', false]);
 });
 
 test('a label another role names, the queue label, a stage label, or a shared one is refused', () => {
@@ -60,7 +79,8 @@ test('the script prints the labels to set and clear for one findings file', () =
     const script = join(dirname(fileURLToPath(import.meta.url)), 'product-aspects.mjs');
     const run = spawnSync(process.execPath, [script, join(dir, 'findings.json')], { encoding: 'utf8', env: { ...process.env, OPERATOR_CONFIG: join(dir, 'config.json') } });
     assert.equal(run.status, 0, run.stderr);
-    assert.deepEqual(JSON.parse(run.stdout), { set: ['ai:compatibility-ok'], clear: ['ai:architecture-ok', 'ai:ux-ok'] });
+    const result = JSON.parse(run.stdout);
+    assert.deepEqual([result.verdict, result.route, result.set, result.clear], ['RETURN', 'owner', ['ai:compatibility-ok'], ['ai:architecture-ok', 'ai:ux-ok']]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

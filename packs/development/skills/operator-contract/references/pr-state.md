@@ -74,7 +74,8 @@ and merge. A required workflow also needs its own success (`forge-contract.md` >
 
 **Product aspect labels** (`operator_config` `labels.productAspects`), recommended
 `ai:architecture-ok`, `ai:ux-ok` and `ai:compatibility-ok`: each says the product review passed that
-aspect at the head its newest report names (`operator-contract` > Product review). Written only by
+aspect at the head its newest report names, and `ai:approved` stands only with all of them
+(`operator-contract` > Product review, *Every aspect*). Written only by
 `operator-product-review`, they follow freshness like a factor and are never one: no gate reads them,
 and `pr_success_factors` does not declare them.
 

@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 // Product aspect labels (operator-contract > Product review): with `operator_config`
 // `labels.productAspects` set, the product review's findings may carry per-aspect verdicts, and
-// `operator-product-review` shows each aspect that passed at the reviewed head as its label. The labels
-// are a view of one report about one head: discovery and the merge read only `labels.approved`.
+// `operator-product-review` shows each aspect that passed at the reviewed head as its label. No aspect
+// is ignorable: `ai:approved` means every configured aspect passed, so an APPROVE with an aspect failed
+// or not judged is posted as a RETURN (`productVerdict`). The aspect labels only show which ones passed;
+// discovery and the merge read only `labels.approved`.
 //
-//   product-aspects.mjs <findings file>   { set: [label], clear: [label] }
+//   product-aspects.mjs <findings file>
+//     { verdict, route, owner_question, failed: [aspect], missing: [aspect], overruled, set: [label], clear: [label] }
 //
 // `set` names the label of every configured aspect the findings pass; `clear` every other configured
 // one - failed, or not judged this time. The skill writes each through profile `forge_cli factor
@@ -68,12 +71,36 @@ export function aspectLabels(settings, aspects) {
   return { set, clear };
 }
 
+/**
+ * The verdict the product review's poster records: the reviewer's, unless it says `APPROVE` while a
+ * configured aspect failed or has no verdict - then `RETURN` (`overruled`), to `development` when an
+ * aspect failed, otherwise to the owner, whose answer has the same head reviewed again. A `RETURN` keeps
+ * the reviewer's route and question. `failed` and `missing` list the configured aspects not passed.
+ */
+export function productVerdict(settings, findings) {
+  const aspects = readAspects(findings);
+  const labels = aspectLabels(settings, aspects);
+  const verdict = findings?.verdict;
+  const configured = Object.keys(settings ?? {});
+  const failed = configured.filter((name) => aspects.some((a) => a.name === name && a.verdict === 'fail'));
+  const missing = configured.filter((name) => !failed.includes(name) && !aspects.some((a) => a.name === name && a.verdict === 'pass'));
+  const base = { route: findings?.route ?? 'none', owner_question: findings?.owner_question ?? '', failed, missing, ...labels };
+  if (verdict !== 'APPROVE' || failed.length + missing.length === 0) return { verdict, ...base, overruled: false };
+  return {
+    verdict: 'RETURN',
+    ...base,
+    route: failed.length > 0 ? 'development' : 'owner',
+    owner_question: failed.length > 0 ? '' : `The product review approved this head without a verdict on ${missing.map((m) => `\`${m}\``).join(', ')}, and every configured aspect must pass for \`ai:approved\`. Review it again?`,
+    overruled: true,
+  };
+}
+
 function main() {
   const [file] = process.argv.slice(2);
   if (!file) throw new Error('usage: product-aspects.mjs <findings file>');
   if (!process.env.OPERATOR_CONFIG) throw new Error('OPERATOR_CONFIG must name the operator configuration file (profile operator_config)');
   const config = JSON.parse(readFileSync(process.env.OPERATOR_CONFIG, 'utf8'));
-  const result = aspectLabels(aspectSettings(config), readAspects(JSON.parse(readFileSync(file, 'utf8'))));
+  const result = productVerdict(aspectSettings(config), JSON.parse(readFileSync(file, 'utf8')));
   process.stdout.write(`${JSON.stringify(result)}\n`);
 }
 

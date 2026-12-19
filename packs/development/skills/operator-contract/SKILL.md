@@ -335,12 +335,16 @@ the steps below exists and every phase runs as before.
   The findings may also carry `aspects`, `[{ name, verdict: pass|fail, note }]`: the review's
   verdict per product aspect `labels.productAspects` names.
 - **`APPROVE`** earns `ai:approved`, and the head continues to verification.
-- **Aspect labels** (`operator_config` `labels.productAspects`, unset by default). With every report,
-  `operator-product-review` keeps the label of each configured aspect the findings pass at that head,
-  and removes the label of one they fail or no longer judge (`scripts/product-aspects.mjs`), so the
-  pull request list shows which aspects passed - recommended `ai:architecture-ok`, `ai:ux-ok`,
-  `ai:compatibility-ok`. They hold, like `ai:approved`, for the head the report names and go stale on a
-  push; unlike it they gate nothing: discovery, `ai:completed` and the merge read only `ai:approved`.
+- **Every aspect** (`operator_config` `labels.productAspects`, unset by default). With it set, no
+  aspect is ignorable: **`ai:approved` means every configured aspect has a `pass` at that head**, so an
+  `APPROVE` that leaves one failed or without a verdict is recorded as a `RETURN` with a finding per
+  such aspect - to development when one failed, otherwise to the owner, whose answer has the head
+  reviewed again (`scripts/product-aspects.mjs` `productVerdict`, applied by `operator-product-review`).
+  The aspect labels show which aspects passed: with every report, the label of each configured aspect
+  the findings pass at that head is set and every other one removed - recommended
+  `ai:architecture-ok`, `ai:ux-ok`, `ai:compatibility-ok`. They hold, like `ai:approved`, for the head
+  the report names and go stale on a push; unlike it they gate nothing: discovery, `ai:completed` and
+  the merge read only `ai:approved`.
 - **`RETURN`** clears `ai:approved` and sends the pull request back by its route: to development,
   where `operator-implement` fixes each finding; to the queue, where `operator-plan` revises the plan
   the findings show wrong; or to the owner, when a finding needs a decision only they can make

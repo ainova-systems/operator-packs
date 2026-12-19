@@ -166,3 +166,37 @@ export function assertPlanReviewRoutes(route) {
   }
   return PLAN_REVIEW_CASES.length;
 }
+
+const PR_SUBJECT = /^pr-([1-9][0-9]*)$/;
+
+/** A kept record's subject: a subject string, a record's `subject`, or a state item's `key` (`operator state list`). */
+const subjectOf = (record) => (typeof record === 'string' ? record : record?.subject ?? record?.key);
+
+/**
+ * The pull request subjects whose work is over (discovery-contract.md > Ended work), for discovery's
+ * `endSubjects`: every `pr-<n>` the runtime still keeps whose pull request is no longer open - merged or
+ * closed by hand, outside the pipeline. `kept` holds the runtime's records, each list optional: `slotHolds`
+ * (the run input's `slotHolds`), `waits` (`operator waits --json`), `tabs` (`operator tabs --json`) and
+ * `claims` (`operator state list claims`); a record is a subject string, `{ subject }` or `{ key }`. `open`
+ * is every open pull request of the repository (`forge_cli pr list`), as numbers or `{ number }`. Only
+ * `pr-<n>` subjects are ever returned, never `queue`, `clarify-queue` or `issue-<n>`; the answer is sorted
+ * by number. Without a readable list of open pull requests it throws, so a failed read ends nothing.
+ */
+export function endedSubjects(kept = {}, open) {
+  if (!Array.isArray(open)) throw new TypeError('endedSubjects: open must list every open pull request; without it nothing ends');
+  const openNumbers = new Set(open.map((pr) => {
+    const number = typeof pr === 'number' ? pr : pr?.number;
+    if (!Number.isInteger(number) || number < 1) throw new TypeError(`endedSubjects: not a pull request number: ${JSON.stringify(pr)}`);
+    return number;
+  }));
+  const ended = new Map();
+  for (const list of ['slotHolds', 'waits', 'tabs', 'claims']) {
+    const records = kept?.[list] ?? [];
+    if (!Array.isArray(records)) throw new TypeError(`endedSubjects: ${list} must be a list`);
+    for (const record of records) {
+      const match = PR_SUBJECT.exec(String(subjectOf(record) ?? ''));
+      if (match && !openNumbers.has(Number(match[1]))) ended.set(Number(match[1]), match[0]);
+    }
+  }
+  return [...ended.keys()].sort((a, b) => a - b).map((number) => ended.get(number));
+}

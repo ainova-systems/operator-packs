@@ -11,7 +11,7 @@ and `operator trigger` that delivers an answer, are the runtime's operation cont
 
 | Call | Answer (stdout) |
 |---|---|
-| (none) | The runtime's discovery operation: a contract result whose `next` holds every request below; owner answers to open waits are delivered with `operator trigger` |
+| (none) | The runtime's discovery operation: a contract result whose `next` holds every request below and whose `endSubjects` names the work that is over (Ended work); owner answers to open waits are delivered with `operator trigger` |
 | `--standalone` | Text, one line per subject: `pr-<n>: /operator-<operation> <n>`, `#<n> waits: <reason>`, or `waits: <reason>`; `nothing to do` when empty. Reads only |
 | `--request <n>` | JSON `{ "next": [request] }` for pull request `<n>` now, or `{ "skip": "<reason>" }`. Reads only |
 | `--steps-digest <n>` | One line: the steps digest of pull request `<n>`, or `none` |
@@ -227,6 +227,34 @@ agent session reads as quiet. While a pane there works, or a session wrote withi
 
 A label applied again after the comment is a new claim, judged afresh.
 
+## Ended work
+
+Discovery is the sweep for work that ended outside the pipeline: a pull request merged or closed by
+hand, or one whose closing run died before its result. Each pass's result names in `endSubjects` every
+`pr-<n>` subject the runtime still keeps whose pull request is no longer open, so its per-subject tabs
+close, its sessions are forgotten, its open waits end and its slot hold, if any, ends. The subjects the
+runtime keeps are read from:
+
+- `slotHolds` in the run's input, present when the manifest has a `hold: subject` pool;
+- the open waits (`operator waits --json`);
+- the kept per-subject tabs (`operator tabs --json`);
+- the pack's claims records (`operator state list claims`, keyed `pr-<n>`).
+
+Open means in the forge's list of open pull requests (profile `forge_cli pr list`), in any milestone or
+none. Never end `queue`, `clarify-queue`, an `issue-<n>` or the subject of an open pull request. A read
+that fails - the open pull requests, or any of the runtime's records - ends nothing that pass: a missed
+subject is named on a later pass, while a wrong one closes live work. `endedSubjects(kept, open)`
+(`scripts/discovery-contract.mjs`) computes the list; a discovery passes it what it read rather than
+deciding this itself. Under `--standalone` and `--request` discovery ends nothing.
+
+**Slot holds.** The runtime's `hold: subject` pool option keeps a slot for its subject until a result
+names that subject in `endSubjects`, and nothing else ends it but `operator slot release` by hand. A
+project turns the option on only once its discovery returns `endSubjects` as above; otherwise a pull
+request merged or closed by hand keeps its slot for good. `operator-intake` and `operator-clarify` hand
+their slot to the pull request they open (`slotSubject`, `operator-contract` > The result), so the
+queue subjects hold a slot only while their run takes nothing; discovery names the slot of every
+request it makes, so such a hold delays no pipeline work.
+
 ## QA readiness
 
 `verify` needs a QA deployment serving the head: discovery reads it through profile `qa_status` and
@@ -329,4 +357,4 @@ means not available.
 the same for the held-claim decision and `HELD_CLAIM_CASES`; `digestExclusions(<profile
 digest_exclude value>, <operator_config>)` returns the blocks a digest removes and throws when
 `digestExclude` names others; `assertPlanReviewRoutes(route)` runs the routing of rows 10 and 10a on
-`PLAN_REVIEW_CASES`; `issueGateRequests(issues, prs, config)` returns the issue gate's requests. `scripts/queue-items.test.mjs` exercises repository items, paused admission and archive retries against a sample project policy.
+`PLAN_REVIEW_CASES`; `issueGateRequests(issues, prs, config)` returns the issue gate's requests; `endedSubjects(kept, open)` returns the `endSubjects` of Ended work. `scripts/queue-items.test.mjs` exercises repository items, paused admission and archive retries against a sample project policy.

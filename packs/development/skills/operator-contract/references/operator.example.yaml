@@ -11,6 +11,7 @@ pools:
   # The delivery slots, one checkout each: d1, d2 and d3, the names operator_config `slots` lists.
   # A pull request lives in its slot (its slot comment, else its branch) from intake until it merges or closes.
   development-slot:
+    # hold: subject   # only once discovery returns endSubjects (runtime-manifest.md > Slot holds)
     workspaces:
       d: { count: 3, cwd: '../<repository>-{name}', herdr: '<repository>-{name}' }
   # With the clarification pack, its own slots (operator_config `clarifySlots`):

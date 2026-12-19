@@ -14,13 +14,14 @@ the `operator-contract` skill first: input, result, claim and markers follow it.
 | Trigger | Subject `queue` with capacity (with `input.handoff` for a handed-off pull request), or `pr-<n>` carrying `owner:rejected` / `owner:cancelled` |
 | Work | Select one queue item and open its pull request, or adopt the handed-off one into the slot; close abandoned attempts through profile `outcome_skill` (default `git-complete-pr`) |
 | Evidence | PR URL and queue item path (an issue's URL); for an adoption, the PR URL; for maintenance, outcome comment URL and queue commit SHA |
-| Next | selected or adopted → `plan`; queue maintenance → `done`; no eligible item → `noop` |
+| Next | selected or adopted → `plan`, with `slotSubject: "pr-<n>"`; queue maintenance → `done` with `endSubjects: ["pr-<n>"]`; no eligible item → `noop` |
 
 ## Steps
 
 1. **Read the live state.** Work in the runtime's current checkout; `<slot>` is `input.member`, or
    the checkout's own name when run by hand. Read `operator_config`. For `pr-<n>`, re-read the PR first: compare head and milestone with
-   the input, require OPEN, and check owner labels and claims. A moved head, changed milestone,
+   the input, require OPEN (one already merged or closed ends `noop` with `endSubjects: ["pr-<n>"]`,
+   `operator-contract` > The result), and check owner labels and claims. A moved head, changed milestone,
    `owner:onhold`, or another run's `ai:processing` (a HELD report, `operator-contract`) ends `noop` with its reason. Cancellation
    outranks rejection; without either label, `noop`. Require a clean slot; preserve foreign work.
    For subject `queue`, `queueAdmission: paused` ends `noop` before adoption or selection
@@ -72,7 +73,7 @@ the `operator-contract` skill first: input, result, claim and markers follow it.
    `issueGate` set, `trusted` is the gate's admission of the text this view holds (`operator-contract`
    > Issue gate), and a `question` label the gate left on the issue goes (`forge_cli issue edit <n>
    --remove-label <question>`). The slot stays on the new branch: the PR holds it now. Result `done` with the
-   hand-off request (`operator-contract`).
+   hand-off request and `"slotSubject": "pr-<n>"` (`operator-contract` > The result).
 5. **Record the queue change first.** For a PR subject, claim it. Read the linked item and the
    owner's reason; recover a deleted item from history. A missing reason is an owner question with
    `resume: intake`, never an invented reason. Record it on the integration branch with profile
@@ -96,7 +97,8 @@ the `operator-contract` skill first: input, result, claim and markers follow it.
    record the local and remote SHAs, and run profile `sync_base_skill` for the branch. The slot's local
    PR branch is deleted even with unpushed commits - the owner ended the attempt; the report names
    the dropped local SHA - together with the local `operator/leftover/*` branches the PR's notes
-   name (`operator-contract`), so the slot is free. Result `done`, no next.
+   name (`operator-contract`), so the slot is free. Result `done`, no next, with
+   `"endSubjects": ["pr-<n>"]`: the attempt's work is over (`operator-contract` > The result).
 7. **Adopt a handed-off pull request.** The owner put `operator_config` `labels.handoff` on an open
    pull request so the pipeline finishes it: work a manual session already clarified, or an attempt
    another agent left short of its requirements. The adoption keeps every commit and decision it
@@ -123,8 +125,8 @@ the `operator-contract` skill first: input, result, claim and markers follow it.
      pull request's head.
    - Only when `operator_config` sets `readyLimit` and the pull request is ready,
      `forge_cli pr draft <n>`: QA capacity comes only from `operator-verify`'s admission.
-   - Release the claim (`forge_cli claim release <n>`). Result `done` with the hand-off request
-     (`operator-contract`).
+   - Release the claim (`forge_cli claim release <n>`). Result `done` with the hand-off request and
+     `"slotSubject": "pr-<n>"` (`operator-contract` > The result).
 
 ## Run by hand
 
@@ -137,7 +139,8 @@ hand-off label, or closes a rejected or cancelled attempt. To deliver the next i
   the freshly fetched integration branch, and the result names `plan`; an issue it took names the pull
   request in one comment, and the pull request `closes` it.
 - Queue maintenance left the outcome comment on the closed pull request and the queue item's commit
-  on the integration branch.
+  on the integration branch, and the result names `pr-<n>` in `endSubjects`; a selection or an
+  adoption names it in `slotSubject`.
 - An adoption left the pull request in the queue milestone, without the hand-off label or a claim,
   its slot `<slot>`, its branch unrenamed, and draft whenever `readyLimit` is set.
 

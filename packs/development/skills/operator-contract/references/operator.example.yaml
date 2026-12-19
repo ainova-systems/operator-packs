@@ -35,6 +35,43 @@ workflows:
       # A phase with `fallback: codex` cannot pass --effort (runtime-manifest.md > Model and effort).
       intake:         { kind: agent, engine: claude, skill: operator-intake,    model: sonnet, pool: development-slot, timeout: 1h,  retries: 2, retryDelay: 30m, args: ['--permission-mode', auto, '--effort', medium] }
       plan:           { kind: agent, engine: claude, skill: operator-plan,      model: opus,   pool: development-slot, timeout: 2h,  retries: 2, retryDelay: 30m, args: ['--permission-mode', auto, '--effort', high] }
+      # With operator_config issueGate set (operator-contract > Issue gate): the screen, a script with no
+      # agent, so the issue's text steers nothing; the screen command's credentials come from the
+      # environment (the runtime's credentials file), never from the configuration.
+      # screen: { kind: script, command: 'd="$(dirname "${OPERATOR_MANIFEST:-operator.yaml}")"; OPERATOR_CONFIG="$d/<operator_config>" node "$d/<the installed operator-contract skill>/scripts/issue-gate.mjs" screen', timeout: 10m, retries: 2, retryDelay: 30m }
+      # With issueGate.assess set: the assessment, read-only, in the engine and agent the project chooses.
+      # assess:
+      #   kind: agent
+      #   engine: '<engine>'
+      #   agent: '<the assessing agent>'
+      #   schema: '<the installed operator-contract skill>/references/issue-assess.schema.json'
+      #   access: read
+      #   timeout: 30m
+      #   retries: 4
+      #   retryDelay: 30m
+      #   prompt: >-
+      #     Run the <issueGate.assess> skill on issue {subject}, read-only, with the input file {input}.
+      #     Post nothing. Answer only with the JSON your output schema requires.
+      #   then: assess-verdict
+      # assess-verdict: { kind: script, command: 'd="$(dirname "${OPERATOR_MANIFEST:-operator.yaml}")"; OPERATOR_CONFIG="$d/<operator_config>" node "$d/<the installed operator-contract skill>/scripts/issue-gate.mjs" assess-verdict', timeout: 5m, retries: 2, retryDelay: 30m }
+      # With profile plan_review_skill set (operator-contract > Plan review): read-only in the pull
+      # request's slot, in the engine and agent the project chooses - another than plan's.
+      # plan-review:
+      #   kind: agent
+      #   engine: '<engine>'
+      #   agent: '<the plan reviewer agent>'
+      #   schema: '<the installed operator-contract skill>/references/plan-review.schema.json'
+      #   pool: development-slot
+      #   access: read
+      #   timeout: 45m
+      #   retries: 4
+      #   retryDelay: 30m
+      #   prompt: >-
+      #     Run the <plan_review_skill> skill on the plan of pull request {subject}, read-only, with the
+      #     input file {input}. Post nothing; the complete report comment goes in "report".
+      #     Answer only with the JSON your output schema requires.
+      #   then: plan-review-verdict
+      # plan-review-verdict: { kind: agent, engine: claude, skill: operator-plan-review, model: sonnet, pool: development-slot, timeout: 30m, retries: 2, retryDelay: 30m, args: ['--permission-mode', auto, '--effort', low] }
       implement:      { kind: agent, engine: claude, skill: operator-implement, model: opus,   pool: development-slot, timeout: 4h,  retries: 2, retryDelay: 30m, args: ['--permission-mode', auto, '--effort', high] }
       # The review: another engine than the one that implemented, read-only, in the pull request's own
       # slot. Its model and effort are the reviewer agent's, rendered into .codex/agents/<agent>.toml.

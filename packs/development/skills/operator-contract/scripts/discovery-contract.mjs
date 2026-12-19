@@ -128,3 +128,41 @@ export function issueCandidates(issues, prs = []) {
 export function issueCleanup(issues) {
   return issues.filter((issue) => issue.state === 'open' && (issue.closingPrs ?? []).some((pr) => pr.state === 'merged' && !pr.editedAfterMerge));
 }
+
+/**
+ * The issue gate's requests (discovery-contract.md > Queues, operator-contract > Issue gate): one per
+ * open queue issue whose `gate.step` is `screen` or `assess` and that no open pull request has taken -
+ * once taken, the pull request carries the text it took. None while `queueAdmission` is `paused`: the
+ * gate only leads to selection.
+ */
+export function issueGateRequests(issues, prs = [], config = {}) {
+  if ((config.queueAdmission ?? 'open') === 'paused') return [];
+  const taken = new Set(prs.flatMap((pr) => pr.closes ?? []));
+  return issues
+    .filter((issue) => ['screen', 'assess'].includes(issue.gate?.step) && !taken.has(issue.number) && !(issue.closingPrs ?? []).some((pr) => pr.state === 'open'))
+    .map((issue) => ({ operation: issue.gate.step, subject: `issue-${issue.number}`, key: `${issue.gate.step}:${issue.number}:${issue.gate.digest}`, input: { issue: issue.number, digest: issue.gate.digest } }));
+}
+
+/**
+ * The plan review's routes (discovery-contract.md > Routing a pull request, rows 10 and 10a). Each case is
+ * one pull request at head `h1` - its milestone role, whether a queued or running job or an open wait
+ * covers it, the newest owner input id and stage report id (`none` without) - and the request the
+ * contract requires `{ operation, reason?, key }`, or null for a skip.
+ */
+const PLAN_BASE = { milestone: 'queue', covered: false, head: 'h1', ownerInput: 'none', report: 'none' };
+export const PLAN_REVIEW_CASES = [
+  { name: 'a queued pull request is planned, with or without a plan review', input: {}, request: { operation: 'plan', key: 'plan:h1:none' } },
+  { name: 'a pull request waiting for its plan review that a job covers is skipped', input: { milestone: 'planReview', covered: true }, request: null },
+  { name: 'a pull request waiting for its plan review that no job covers lost its review chain: plan asks for it again', input: { milestone: 'planReview', report: 'r1' }, request: { operation: 'plan', reason: 'review', key: 'plan-review-lost:h1:none:r1' } },
+  { name: 'owner input given while it waits asks again', input: { milestone: 'planReview', ownerInput: 'c9', report: 'r1' }, request: { operation: 'plan', reason: 'review', key: 'plan-review-lost:h1:c9:r1' } },
+];
+
+/** Runs a discovery's routing of the queue and plan review milestones on every case; throws naming the first it answers wrongly. */
+export function assertPlanReviewRoutes(route) {
+  for (const { name, input, request } of PLAN_REVIEW_CASES) {
+    const answer = route(structuredClone({ ...PLAN_BASE, ...input }));
+    const got = answer ? { operation: answer.operation, ...(answer.reason ? { reason: answer.reason } : {}), key: answer.key } : null;
+    if (JSON.stringify(got) !== JSON.stringify(request)) throw new Error(`plan review route "${name}": expected ${JSON.stringify(request)}, got ${JSON.stringify(got)}`);
+  }
+  return PLAN_REVIEW_CASES.length;
+}

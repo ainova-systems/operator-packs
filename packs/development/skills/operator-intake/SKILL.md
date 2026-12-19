@@ -68,7 +68,10 @@ the `operator-contract` skill first: input, result, claim and markers follow it.
    comment is a requirement. Re-read the new PR,
    claim it under the contract, then one edit sets the queue milestone and removes
    `ai:processing`. For an issue, then post one comment on it, `Taken into the development pipeline as
-   #<pr>.`, ending with the note marker; a retry that finds it posts none. The slot stays on the new branch: the PR holds it now. Result `done` with the
+   #<pr>.`, ending with the note marker; a retry that finds it posts none. With `operator_config`
+   `issueGate` set, `trusted` is the gate's admission of the text this view holds (`operator-contract`
+   > Issue gate), and a `question` label the gate left on the issue goes (`forge_cli issue edit <n>
+   --remove-label <question>`). The slot stays on the new branch: the PR holds it now. Result `done` with the
    hand-off request (`operator-contract`).
 5. **Record the queue change first.** For a PR subject, claim it. Read the linked item and the
    owner's reason; recover a deleted item from history. A missing reason is an owner question with

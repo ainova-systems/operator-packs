@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["head", "verdict", "owner_question", "findings", "report"],
+  "properties": {
+    "head": { "type": "string" },
+    "verdict": { "type": "string", "enum": ["APPROVE", "REVISE", "OWNER"] },
+    "owner_question": { "type": "string", "maxLength": 1500 },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["severity", "file", "summary"],
+        "properties": {
+          "severity": { "type": "string", "enum": ["blocker", "major", "minor"] },
+          "file": { "type": "string" },
+          "summary": { "type": "string", "maxLength": 800 }
+        }
+      }
+    },
+    "report": { "type": "string" }
+  }
+}

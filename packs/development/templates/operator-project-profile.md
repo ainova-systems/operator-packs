@@ -21,7 +21,8 @@ description: Project profile keys the operator packs' skills read, with their de
 - clarify_priority: none             <!-- the business priority operator-clarify weighs among discovery's top candidates -->
 - clarify_branch_prefix: docs/       <!-- branch prefix for a clarification pull request, which changes documents only -->
 - direct_lane: none                  <!-- the documents that need no reviewed pull request, as gitignore-style patterns, comma-separated, no brace expansion, **/ also matching the root: operator-intake and operator-clarify commit a queue record straight to the integration branch only when every path it changes matches, and operator-clarify merges a clarification pull request on its own only when every path it changes matches; none = no path matches: queue records go through a pull request, and clarify never merges on its own but asks the owner to set this key -->
-- flow_plan: none                    <!-- the skill that writes a feature-sized plan; none = the plan goes on the queue item -->
+- flow_plan: none                    <!-- the skill that writes every plan and decides its record by its own profile keys: none (the plan goes in the pull request body under ## Plan), a single file or a folder, and where it lives (the spec pack's spec-plan); operator-plan never chooses (operator-contract > Delegated steps); none = the plan goes on the repository queue item, or in the pull request body -->
+- plan_review_rounds: 2              <!-- with plan_review_skill set, the REVISE verdicts that return a plan to operator-plan before the owner is asked, counted since the owner's last answer; unlimited = no budget -->
 - judge_runner: none                 <!-- where review_skill and verify_skill run: none = in the session | <skill> that runs them read-only in another engine -->
 - judge_fallback: none               <!-- when judge_runner's engine is unavailable: none = the run fails retryable and waits | native = a fresh subagent of the session's engine judges with the engine's inputs and write limits, and the report says so -->
 
@@ -40,6 +41,7 @@ description: Project profile keys the operator packs' skills read, with their de
 - merge_skill: none                  <!-- the merge behind its guards; none = git-merge-pr -->
 - sync_base_skill: none              <!-- return a slot to the integration branch; none = git-to-base (core 0.17.0 on; with an earlier core set git-sync-base) -->
 - product_review_skill: none         <!-- the product review of a finished change before verification, run read-only by the runtime's product-review operation and posted by operator-product-review, which writes ai:approved; set it together with ai:approved in pr_success_factors (operator-contract > Product review); none = no product review stage -->
+- plan_review_skill: none            <!-- the independent review of a plan before implementation, run read-only by the runtime's plan-review operation in the engine operator.yaml names, and posted by operator-plan-review (operator-contract > Plan review); operator-judge-plan is the pack's; set it together with operator_config milestones.planReview; none = plans go straight to development -->
 - ux_review_skill: none              <!-- the UX review of the screens a change renders differently, run by operator-verify through judge_runner once the QA deployment serves the head, which writes ai:ux-approved; set it together with ai:ux-approved in pr_success_factors (operator-contract > UX review); none = no UX review -->
 
 ## Shared with core

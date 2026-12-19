@@ -91,6 +91,7 @@ A gate reads a stage's latest report and compares every input it names with the 
 | `## Verification - …` | `PASS`, `FAIL`, `BLOCKED (...)` | `ai:verified` on `PASS` only |
 | `## Outcome - …` | `MANUAL`, `FAILED` | written with `ai:manual` / `ai:failed`, one line per decision or failure |
 | `## Product review (change) - …`, `head: <sha> - body: <digest>` | `APPROVE`, `RETURN` | `ai:approved` on `APPROVE` (`operator-contract` > Product review) |
+| `## Plan review - …`, `head: <sha> - body: <digest>` | `APPROVE`, `REVISE`, `OWNER` | none: it gates the hand-off to development (`operator-contract` > Plan review) |
 | `## UX review - …`, `head: <sha>` | `APPROVE`, `RETURN` | `ai:ux-approved` on `APPROVE` (`operator-contract` > UX review) |
 | `## <Stage> - HELD` | - | none; the refusal above |
 

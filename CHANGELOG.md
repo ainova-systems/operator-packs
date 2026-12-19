@@ -7,11 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-19
+
 An optional issue gate admits queue issues, an optional plan review judges each plan, and the spec pack decides where a plan lives.
 
 ### Added
 
-- Issue gate (`operator_config` `issueGate`, `operator-contract` > Issue gate): a queue issue's text is screened by deterministic checks and decision models behind the project's own command, assessed by an agent (`operator-judge-issue` by default), and admitted - straight in for an author holding a configured repository role on a clean screen and a `fit`, otherwise by the owner's `labels.admitted` (recommended `owner:admitted`). Verdicts are bound to the text they judged, and an edit is judged again. `issue-gate.mjs` runs the `screen` and `assess-verdict` operations; the forge contract gains `issue edit` and the issue's `gate`.
+- Issue gate (`operator_config` `issueGate`, `operator-contract` > Issue gate): a queue issue's text is screened by deterministic checks and decision models behind the project's own command, assessed by an agent (`operator-judge-issue` by default), and admitted - straight in for an author holding a configured repository role on a clean screen and a `fit`, otherwise by the owner's `labels.admitted` (recommended `owner:admitted`). Verdicts are bound to the text they judged, count only from the pipeline's own account or a gate role, and an edit is judged again. `issue-gate.mjs` runs the `screen` and `assess-verdict` operations; the forge contract gains `issue edit` and the issue's `gate`.
 - Plan review (profile `plan_review_skill`, `operator_config` `milestones.planReview`): an independent reviewer judges each plan before implementation; `operator-plan-review` posts `APPROVE`, `REVISE` (back to planning, within profile `plan_review_rounds`) or `OWNER`. `operator-judge-plan` is the pack's reviewer. Discovery row 10a and `assertPlanReviewRoutes` cover a stopped review chain.
 
 ### Changed

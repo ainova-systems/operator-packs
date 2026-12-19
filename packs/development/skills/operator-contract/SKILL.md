@@ -333,8 +333,9 @@ the steps below exists and every phase runs as before.
   posts the report unchanged and routes the pull request. Its findings file holds `head`, `verdict`,
   `route` (`none` for `APPROVE`; `development`, `plan` or `owner` for `RETURN`), `owner_question`,
   `findings` and `report`, the complete comment.
-  The findings may also carry `aspects`, `[{ name, verdict: pass|fail, note }]`: the review's
-  verdict per aspect `productReview.aspects` names.
+  With `productReview.aspects` set they also carry `aspects`, `[{ name, verdict: pass|fail, note }]`:
+  the reviewer reads the names from `operator_config` and gives each one a verdict, and the job's
+  findings schema requires the field (`references/operator.example.yaml`).
 - **`APPROVE`** earns `ai:approved`, and the head continues to verification.
 - **Every aspect** (`operator_config` `productReview.aspects`, unset by default). With it set, no
   aspect is ignorable: **`ai:approved` means every configured aspect has a `pass` at that head**, so an

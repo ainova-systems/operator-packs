@@ -20,7 +20,8 @@
     "handoff": "pipeline:handoff",
     "approved": "ai:approved",
     "uxApproved": "ai:ux-approved",
-    "admitted": "owner:admitted"
+    "admitted": "owner:admitted",
+    "productAspects": { "architecture": "ai:architecture-ok", "ux": "ai:ux-ok", "compatibility": "ai:compatibility-ok" }
   },
   "allowedAuthors": ["OWNER", "MEMBER", "COLLABORATOR"],
   "slots": ["d1", "d2", "d3"],

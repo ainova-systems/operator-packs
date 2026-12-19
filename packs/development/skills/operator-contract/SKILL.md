@@ -45,7 +45,7 @@ only through profile `forge_cli`.
 | `outcome_skill` | `git-complete-pr` | the pull request and the outcome the phase reached | `ai:completed`, `ai:manual` or `ai:failed`, removing `ai:processing` in the same edit; a `## Outcome - MANUAL` / `## Outcome - FAILED` report with its `head:` line for the last two | write exactly one terminal label |
 | `merge_skill` | `git-merge-pr` | an accept-ready pull request | the merge; no label | refuse unless every required check is green on it, no review thread is unresolved, the pull request is mergeable, the state label is `ai:completed` (or there is no `ai:*` label) and every declared factor is fresh at head; then merge by profile `merge_method`, confirm the pull request reads merged and report the merge commit |
 | `sync_base_skill` | `git-to-base` | the slot, optionally one branch | nothing on the PR | return the slot to the integration branch, fast-forward it, and remove only local branches whose pull request merged (or the named closed one) |
-| `product_review_skill` | `none`: no product review (*Product review*) | the pull request's request, plan and diff at one head, and its body | nothing itself: one `## Product review (change) - <VERDICT>` report, `head: <sha> - body: <digest>`, and the route of a `RETURN`, which `operator-product-review` posts; `ai:approved` | judge read-only whether the change is the right product for its users: `APPROVE`, or `RETURN` only when a blocker or concern stands with its evidence, naming where it goes back - `development`, `plan`, or `owner` with the one question to ask |
+| `product_review_skill` | `none`: no product review (*Product review*) | the pull request's request, plan and diff at one head, and its body | nothing itself: one `## Product review (change) - <VERDICT>` report, `head: <sha> - body: <digest>`, and the route of a `RETURN`, with a verdict per aspect `operator_config` `labels.productAspects` names when it is set, which `operator-product-review` posts; `ai:approved` | judge read-only whether the change is the right product for its users: `APPROVE`, or `RETURN` only when a blocker or concern stands with its evidence, naming where it goes back - `development`, `plan`, or `owner` with the one question to ask |
 | `plan_review_skill` | `none`: no plan review (*Plan review*) | the pull request's request, criteria and plan at one head, and its body | nothing itself: one `## Plan review - <VERDICT>` report, `head: <sha> - body: <digest>`, and the findings, which `operator-plan-review` posts | judge read-only whether the plan delivers what was asked, consistently with the project's rules, decisions and precedent, as the smallest clean change: `APPROVE`; `REVISE` with findings the planner can fix; `OWNER` with the one question only the owner can answer |
 | `ux_review_skill` | `none`: no UX review (*UX review*) | the pull request at one head, its diff and the QA deployment serving that head | nothing itself: one `## UX review - <VERDICT>` report naming the head, which `operator-verify` posts; `ai:ux-approved` | judge the screens the change renders differently, on the running deployment, against their closest shipped sibling and their look before the change: `APPROVE`, or `RETURN` only for a departure the change introduced, each finding citing the change and the capture, naming where it goes back - `development`, or `owner` with the one question to ask |
 
@@ -332,7 +332,15 @@ the steps below exists and every phase runs as before.
   posts the report unchanged and routes the pull request. Its findings file holds `head`, `verdict`,
   `route` (`none` for `APPROVE`; `development`, `plan` or `owner` for `RETURN`), `owner_question`,
   `findings` and `report`, the complete comment.
+  The findings may also carry `aspects`, `[{ name, verdict: pass|fail, note }]`: the review's
+  verdict per product aspect `labels.productAspects` names.
 - **`APPROVE`** earns `ai:approved`, and the head continues to verification.
+- **Aspect labels** (`operator_config` `labels.productAspects`, unset by default). With every report,
+  `operator-product-review` keeps the label of each configured aspect the findings pass at that head,
+  and removes the label of one they fail or no longer judge (`scripts/product-aspects.mjs`), so the
+  pull request list shows which aspects passed - recommended `ai:architecture-ok`, `ai:ux-ok`,
+  `ai:compatibility-ok`. They hold, like `ai:approved`, for the head the report names and go stale on a
+  push; unlike it they gate nothing: discovery, `ai:completed` and the merge read only `ai:approved`.
 - **`RETURN`** clears `ai:approved` and sends the pull request back by its route: to development,
   where `operator-implement` fixes each finding; to the queue, where `operator-plan` revises the plan
   the findings show wrong; or to the owner, when a finding needs a decision only they can make
@@ -373,13 +381,14 @@ intake takes only an admitted issue, by the text it re-reads.
 list, the same write after each verdict keeps exactly one stage label on the issue: the one for the
 worst verdict any stage gave its current text (`gate.judged`) - `screened` for a `pass` or `fit`,
 `flagged` for a `flag` or `concerns`, `rejected` for a `reject` or `decline` - adding it and removing
-the other configured ones. A later `fit` never hides the screen's `flag`. Between an edit and the new
-text's first verdict the previous label stands; that verdict replaces it. No stage label marks a
+the other configured ones. A later `fit` never hides the screen's `flag`. Stage labels are written
+only after a verdict, so after an edit the previous text's label stands until the gate next writes,
+which removes every stage label while the current text is still unjudged and otherwise sets the new
+verdict's. No stage label marks a
 wait or an admission: the `question` label and `labels.admitted` already show them. A stage label
 is a view, never a record: the verdict comments stay the record, and discovery, the gate decision and
-intake never read a stage label, so one added or removed by hand changes nothing. The `operator:*`
-family names where an issue stands in the workflow, `owner:*` the person's decisions (*Owner labels*),
-`ai:*` runs and their factors (`references/pr-state.md`).
+intake never read a stage label, so one added or removed by hand changes nothing. The recommended
+names are of the `operator:*` label family (`references/pr-state.md` > Label families).
 
 ## Plan review
 

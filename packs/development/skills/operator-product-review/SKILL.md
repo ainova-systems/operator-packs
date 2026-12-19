@@ -13,7 +13,7 @@ run records its verdict without judging again. It is the `product-review-verdict
 | Contract | |
 |---|---|
 | Trigger | The runtime's `product-review` job finished; `input.output` is its findings file at `input.head` |
-| Work | post the report unchanged; `ai:approved` (`labels.approved`) on `APPROVE`, cleared on `RETURN` |
+| Work | post the report unchanged; `ai:approved` (`labels.approved`) on `APPROVE`, cleared on `RETURN`; with `labels.productAspects`, each passed aspect's label set and every other one cleared |
 | Evidence | the `## Product review (change) - …` comment at `head:` |
 | Next | `APPROVE` → verification (from `codeReview`), or where it stands; `RETURN` → development, queue or an owner question, by its route |
 
@@ -35,7 +35,11 @@ run records its verdict without judging again. It is the `product-review-verdict
    `report` unchanged, unless the newest product report already is this one, from an earlier attempt
    of this run. Write the factor `operator_config` `labels.approved` names (default `ai:approved`;
    profile `forge_cli factor set|clear <n> --name <it>`) on every attempt: `APPROVE` sets it,
-   `RETURN` clears it.
+   `RETURN` clears it. With `operator_config` `labels.productAspects` set, also run the
+   `operator-contract` script `scripts/product-aspects.mjs <input.output>` (with `OPERATOR_CONFIG`):
+   it answers `{ set, clear }`, the labels of the aspects the findings pass and of every other
+   configured aspect; write each through `forge_cli factor set|clear <n> --name <label>` on every
+   attempt, whatever the verdict. A findings file whose `aspects` the script refuses ends `failed`.
 4. **Route** in one edit that drops `ai:processing`, and end `done` (`needs-input` for the owner):
    - `APPROVE` with no review thread unresolved (profile `forge_cli threads <n> --unresolved`) and no
      owner input from step 3: from `codeReview` to the verification milestone with the hand-off
@@ -56,12 +60,13 @@ run records its verdict without judging again. It is the `product-review-verdict
 ## Run by hand
 
 Nothing to post without a runtime review: run profile `product_review_skill` by hand on the change,
-post its report, and set or clear `ai:approved` as step 3 does.
+post its report, and set or clear `ai:approved` and the aspect labels as step 3 does.
 
 ## Verify
 
 - The `## Product review (change)` comment names the head it judged, once per review.
 - `ai:approved` stands exactly when the newest product report is an `APPROVE` at the head.
+- With `labels.productAspects`, exactly the labels of the aspects that report passed stand.
 - The pull request sits where step 4 sends it, with no claim left on it, and owner input given
   during the review went with it as evidence.
 

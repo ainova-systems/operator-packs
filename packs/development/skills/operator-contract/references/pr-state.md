@@ -72,6 +72,25 @@ and merge. A required workflow also needs its own success (`forge-contract.md` >
 
 **Accept-ready** = `ai:completed` plus every declared factor fresh at head.
 
+**Product aspect labels** (`operator_config` `labels.productAspects`), recommended
+`ai:architecture-ok`, `ai:ux-ok` and `ai:compatibility-ok`: each says the product review passed that
+aspect at the head its newest report names (`operator-contract` > Product review). Written only by
+`operator-product-review`, they follow freshness like a factor and are never one: no gate reads them,
+and `pr_success_factors` does not declare them.
+
+## Label families
+
+A label's prefix says who decides it:
+
+| Family | Means | Defined in |
+|---|---|---|
+| `ai:*` | a run's state and what a stage judged about one head | this page |
+| `owner:*` | the person's decisions | `operator-contract` > Owner labels |
+| `operator:*` | where an issue stands in the workflow, a view the pipeline writes and never reads back (the issue gate's stage labels) | `operator-contract` > Issue gate |
+
+A comment marker (`<!-- operator:… -->`, `operator-contract` > Marking the pipeline's own comments) is
+comment text, never a label, so it shares the `operator:` prefix without meaning a label.
+
 ## Stage reports
 
 Every stage records its verdict as one pull request comment and never edits an earlier one:

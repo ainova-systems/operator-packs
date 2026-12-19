@@ -65,6 +65,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gateDecision, gateSettings, gateVerdicts, issueDigest } from './issue-gate.mjs';
+import { aspectSettings } from './product-aspects.mjs';
 
 /** A command line this script cannot act on: exit 2, nothing done. */
 export class UsageError extends Error {}
@@ -116,6 +117,7 @@ export function checkOperatorConfig(config, source = 'operator configuration') {
   }
   try {
     gateSettings(config);
+    aspectSettings(config);
   } catch (error) {
     throw new UsageError(`${source}: ${error.message}`);
   }

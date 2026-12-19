@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+An optional issue gate admits queue issues, an optional plan review judges each plan, and the spec pack decides where a plan lives.
+
+### Added
+
+- Issue gate (`operator_config` `issueGate`, `operator-contract` > Issue gate): a queue issue's text is screened by deterministic checks and decision models behind the project's own command, assessed by an agent (`operator-judge-issue` by default), and admitted - straight in for an author holding a configured repository role on a clean screen and a `fit`, otherwise by the owner's `labels.admitted` (recommended `owner:admitted`). Verdicts are bound to the text they judged, and an edit is judged again. `issue-gate.mjs` runs the `screen` and `assess-verdict` operations; the forge contract gains `issue edit` and the issue's `gate`.
+- Plan review (profile `plan_review_skill`, `operator_config` `milestones.planReview`): an independent reviewer judges each plan before implementation; `operator-plan-review` posts `APPROVE`, `REVISE` (back to planning, within profile `plan_review_rounds`) or `OWNER`. `operator-judge-plan` is the pack's reviewer. Discovery row 10a and `assertPlanReviewRoutes` cover a stopped review chain.
+
+### Changed
+
+- `operator-contract` > Owner labels states who writes an `owner:*` label: the owner, or an agent on the owner's instruction or by a rule the contract documents, never on its own judgement.
+- `operator-plan` hands every plan to profile `flow_plan` when it is set, which decides the plan's record - none (the plan in the pull request body), a single file or a folder - and its place; without it, plans go where they did.
+
+**Updating:** both features are opt-in. A project with `flow_plan` set now has it called for every plan rather than only feature-sized ones, so update the spec pack first: the release that lets it choose no record, a single file or a folder ships before this one, and an earlier spec pack writes a full record for each plan.
+
 ## [0.26.0] - 2026-12-18
 
 A folder item keeps one key from clarification to delivery, and a project can pause both queues.

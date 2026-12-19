@@ -31,13 +31,17 @@ queue item in one session instead of phase by phase.
 | `operator-contract` | - | the run contract every phase skill loads first |
 | `operator-intake` | the work queue, a queue issue, or a handed-off pull request → `queue` (In Queue) | a queue item has its pull request, or the handed-off one sits in a slot |
 | `operator-finalize-manual` | a task the owner started in a manual slot → `queue` (In Queue), run by hand | its pull request sits in the queue milestone, bound to that slot |
-| `operator-plan` | `queue` (In Queue) | the plan and its verification steps are committed |
+| `operator-plan` | `queue` (In Queue) | the plan and its verification steps are committed, in the record profile `flow_plan` chooses |
+| `operator-plan-review` | `planReview` | with profile `plan_review_skill` set, the runtime's plan review is posted: `APPROVE` goes on to Development, `REVISE` back to In Queue, `OWNER` or a spent budget to the owner (runtime only) |
 | `operator-implement` | `development` (Development) | a pushed head goes to review; the plan is complete, the head is reviewed and CI is green |
 | `operator-review` | `codeReview` (Code Review) | the runtime's review is posted: findings return it to Development, a clean review of a finished head sends it to Verification (runtime only) |
 | `operator-product-review` | `codeReview` (Code Review), or a later milestone discovery found unapproved | with profile `product_review_skill` set, the runtime's product review is posted: `APPROVE` writes `ai:approved` and the head goes on to Verification; `RETURN` sends it back to Development, In Queue or the owner (runtime only) |
 | `operator-verify` | `verification` (Verification), or a later milestone discovery found without a fresh UX review | profile `verify_skill` passed, profile `ux_review_skill` approved when it is set, and profile `outcome_skill` wrote `ai:completed` |
 | - (the owner) | `humanReview` (Human Review) | feedback returns it to Verification; `owner:accepted` sends it to merge |
 | `operator-merge` | `mergeQueue` (Merge Queue) | merged |
+
+`operator-judge-plan` and `operator-judge-issue` are the pack's read-only judges for the plan review
+and the issue gate's assessment; a project may name its own.
 
 `operator-answer-questions` is the person's side: run by hand, it goes through every open question
 and stopped run the pipeline waits on, one at a time, posts each answer on its pull request where
@@ -67,6 +71,11 @@ sequenceDiagram
     D->>GH: open PRs, milestones, labels, comments, workflow runs
     D-->>RT: next requests, keyed by head, CI, QA, owner input and owner-label change
 
+    opt issueGate set, each queue issue's text
+        RT->>RT: screen (deterministic checks, decision models)
+        RT->>J: assess, read-only
+        Owner->>GH: owner:admitted, unless a role author's issue passed clean and fit
+    end
     RT->>C: operator-intake (queue)
     C->>GH: next queue item, its PR from the integration branch, In Queue
     RT->>C: operator-plan
@@ -75,7 +84,12 @@ sequenceDiagram
         Owner->>GH: reply on the PR
         D->>RT: answer (resumes plan)
     end
-    C->>GH: plan commit, verification steps, Development
+    C->>GH: plan (in the record flow_plan chooses), verification steps
+    opt plan_review_skill set
+        RT->>J: plan_review_skill, read-only
+        RT->>C: operator-plan-review (REVISE back to plan, OWNER to the owner)
+    end
+    C->>GH: Development
 
     loop each round, until the plan is complete, reviewed and green
         RT->>C: operator-implement (flow_implement, commit_skill)
@@ -124,6 +138,12 @@ someone who can triage the repository and not edited since (`operator-contract` 
 nothing a task. Without a label only the author counts, so every open issue a trusted account opens is
 taken: keep the source to a `quotas` limit, and close an issue that is not a task.
 
+With `operator_config` `issueGate` set, trust is the issue gate's instead (`operator-contract` > Issue
+gate): the text is screened (deterministic checks and decision models), assessed by an agent, and
+admitted - straight in for an author holding one of `issueGate.roles` on a clean screen and a `fit`,
+otherwise by `owner:admitted` (`labels.admitted`) applied after the newest verdict. Every verdict is
+bound to the text it judged, so an edit is judged and admitted again.
+
 The issue holds the request and its outcome; the pull request holds the work and every question:
 
 | When | On the issue |
@@ -144,6 +164,8 @@ Queue items waiting on an owner decision are settled by the separate clarificati
 ## What the owner does
 
 - **Queues an issue** with the `operator_config` `issues.label` label, or by opening it when the queue names no label.
+- **Admits an issue** past the issue gate with `owner:admitted`, applied after its newest verdict.
+  `owner:accepted` stays the pull request's merge label and admits nothing.
 - **Hands a pull request to the pipeline** with the `operator_config` `labels.handoff` label: the
   next free slot adopts it ahead of every queue item, plan revises its scope from what it already
   carries, and it follows the regular flow from there.

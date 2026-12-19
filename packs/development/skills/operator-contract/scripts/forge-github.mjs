@@ -28,12 +28,14 @@
 //   issue view <n>                issue      with its comments, and every pull request that closes it
 //   issue comment <n> --body-file <f>   { issue, url }
 //   issue close <n> --reason completed|not_planned --body-file <f>   { issue, state, changed }
+//   issue edit <n> [--add-label <l>]... [--remove-label <l>]...   { issue, labels }
 //
 //   pr = { number, url, title, body, draft, state: open|merged|closed, head: { ref, sha },
 //          base: { ref }, mergeable: clean|conflicting|unknown, labels, milestone, createdAt, author,
 //          closes: [issue number] }
 //   issue = { number, url, title, body, state: open|closed, stateReason, labels, author, authorRole,
-//             createdAt, trusted, trust, closingPrs: [{ number, state }], comments? }
+//             createdAt, trusted, trust, closingPrs: [{ number, state }], comments?, gate? }
+//   with operator_config `issueGate` set, `gate` = { digest, step, reason, role } (issue-gate.mjs) decides `trusted`
 //
 // Extensions the operator skills and discovery need beyond the core contract, part of it here:
 //   pr edit <n> [--claim [--takeover]] [--milestone <title>] [--title <t>] [--body-file <f>]
@@ -62,6 +64,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { gateDecision, gateSettings, gateVerdicts, issueDigest } from './issue-gate.mjs';
 
 /** A command line this script cannot act on: exit 2, nothing done. */
 export class UsageError extends Error {}
@@ -110,6 +113,11 @@ export function checkOperatorConfig(config, source = 'operator configuration') {
     if (typeof config.issues?.source !== 'string' || config.issues.source === '') missing('issues.source');
     // Without a label every open issue is listed, and only its author's association can trust it.
     if (config.issues.label !== undefined && (typeof config.issues.label !== 'string' || config.issues.label === '')) missing('issues.label');
+  }
+  try {
+    gateSettings(config);
+  } catch (error) {
+    throw new UsageError(`${source}: ${error.message}`);
   }
   return config;
 }
@@ -563,7 +571,7 @@ export function events(number, run = gh) {
 const ISSUE_FIELDS = 'number url title body state stateReason createdAt lastEditedAt authorAssociation author{login} labels(first:100){nodes{name}} '
   + 'closedByPullRequestsReferences(first:25,includeClosedPrs:true){nodes{number state mergedAt lastEditedAt}} '
   + 'timelineItems(last:100,itemTypes:[LABELED_EVENT,RENAMED_TITLE_EVENT]){nodes{__typename ... on LabeledEvent{createdAt label{name} actor{login}} ... on RenamedTitleEvent{createdAt}}} '
-  + 'comments(last:100){nodes{authorAssociation createdAt lastEditedAt body}}';
+  + 'comments(last:100){nodes{authorAssociation author{login} createdAt lastEditedAt body}}';
 const ISSUES_QUERY = `query($owner:String!,$name:String!,$label:String!,$endCursor:String){repository(owner:$owner,name:$name){issues(first:50,after:$endCursor,states:OPEN,labels:[$label],orderBy:{field:CREATED_AT,direction:ASC}){nodes{${ISSUE_FIELDS}} pageInfo{hasNextPage endCursor}}}}`;
 // Every open issue, for a queue that names no label.
 const ALL_ISSUES_QUERY = `query($owner:String!,$name:String!,$endCursor:String){repository(owner:$owner,name:$name){issues(first:50,after:$endCursor,states:OPEN,orderBy:{field:CREATED_AT,direction:ASC}){nodes{${ISSUE_FIELDS}} pageInfo{hasNextPage endCursor}}}}`;
@@ -619,8 +627,31 @@ export function issueTrust(raw, roleOf, config = operatorConfig()) {
 function approvedOnce(raw, roleOf, config) {
   if (config.allowedAuthors.includes(raw.authorAssociation)) return true;
   const roleless = (actor) => actor === raw.author?.login && !ASSOCIATED.has(raw.authorAssociation);
-  return (raw.timelineItems?.nodes ?? []).some((item) => item.__typename === 'LabeledEvent' && item.label?.name === config.issues?.label
-    && item.actor?.login && !roleless(item.actor.login) && LABELLING_ROLES.has(roleOf(item.actor.login)));
+  const gate = gateSettings(config);
+  const approves = (name, actor) => (name === config.issues?.label && LABELLING_ROLES.has(roleOf(actor))) || (gate && name === gate.label && gate.roles.includes(roleOf(actor)));
+  return (raw.timelineItems?.nodes ?? []).some((item) => item.__typename === 'LabeledEvent'
+    && item.actor?.login && !roleless(item.actor.login) && approves(item.label?.name, item.actor.login));
+}
+
+/**
+ * The issue gate's input from the platform's issue (issue-gate.mjs > gateDecision): the author's and the
+ * admission label's applier's repository roles, read through the permission API, and the latest edit.
+ */
+export function gateInput(raw, roleOf, config, settings, pipeline = null) {
+  const roleless = (login) => login === raw.author?.login && !ASSOCIATED.has(raw.authorAssociation);
+  const roleOfLogin = (login) => (!login || roleless(login) ? 'none' : roleOf(login));
+  const timeline = raw.timelineItems?.nodes ?? [];
+  const applied = timeline.filter((item) => item.__typename === 'LabeledEvent' && item.label?.name === settings.label).at(-1);
+  const edits = [raw.lastEditedAt, ...timeline.filter((item) => item.__typename === 'RenamedTitleEvent').map((item) => item.createdAt)].filter(Boolean);
+  return {
+    digest: issueDigest(raw),
+    role: roleOfLogin(raw.author?.login),
+    admission: applied ? { at: applied.createdAt, role: roleOfLogin(applied.actor?.login) } : null,
+    editedAt: edits.sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) ?? null,
+    // A verdict counts from the pipeline's own account - the one this script is authenticated as - or a gate role.
+    verdicts: gateVerdicts((raw.comments?.nodes ?? []).map((item) => ({ author: item.author?.login ?? null, body: item.body, createdAt: item.createdAt })),
+      (login) => login === pipeline || settings.roles.includes(roleOfLogin(login))),
+  };
 }
 
 /**
@@ -650,9 +681,11 @@ function closingPr(pr) {
 }
 
 /** An issue in the contract's shape; `closing` adds pull requests the platform did not link. */
-export function normalizeIssue(raw, roleOf, config = operatorConfig(), closing = []) {
+export function normalizeIssue(raw, roleOf, config = operatorConfig(), closing = [], pipeline = null) {
   const prs = new Map();
   for (const pr of [...(raw.closedByPullRequestsReferences?.nodes ?? []), ...closing]) prs.set(pr.number, closingPr(pr));
+  const settings = gateSettings(config);
+  const gate = settings ? gateDecision(gateInput(raw, roleOf, config, settings, pipeline), settings) : null;
   return {
     number: raw.number,
     url: raw.url,
@@ -665,12 +698,19 @@ export function normalizeIssue(raw, roleOf, config = operatorConfig(), closing =
     authorRole: authorRole(raw.authorAssociation, config),
     createdAt: raw.createdAt,
     revisedAt: revisedAt(raw, config),
-    ...issueTrust(raw, roleOf, config),
+    // With the gate the admission decides trust; the queue label then only selects the issues.
+    ...(gate ? { trusted: gate.step === 'admitted', trust: gate.reason } : issueTrust(raw, roleOf, config)),
     closingPrs: [...prs.values()].sort((a, b) => a.number - b.number),
+    ...(gate ? { gate } : {}),
   };
 }
 
-/** One role lookup per account per call. */
+/** The account this script is authenticated as: the pipeline's own, whose gate verdicts count (`issue-gate.mjs`). Read only with a gate. */
+export function pipelineAccount(run = gh, config = operatorConfig()) {
+  return config.issueGate ? run(['api', 'user', '--jq', '.login']).trim() || null : null;
+}
+
+/** One role lookup per account per call: a discovery pass asks each account's role once. */
 function roles(run) {
   const known = new Map();
   return (login) => {
@@ -705,10 +745,11 @@ export function listIssues(run = gh, config = operatorConfig()) {
   const output = run(['api', 'graphql', '--paginate', '-F', 'owner={owner}', '-F', 'name={repo}', ...query,
     '--jq', '.data.repository.issues.nodes[] | @json']);
   const roleOf = roles(run);
+  const pipeline = pipelineAccount(run, config);
   return output.split('\n').filter(Boolean).map((line) => {
     const raw = JSON.parse(line);
-    const issue = normalizeIssue(raw, roleOf, config);
-    return issue.trusted || approvedOnce(raw, roleOf, config) ? normalizeIssue(raw, roleOf, config, closingPullRequests(raw.number, run)) : issue;
+    const issue = normalizeIssue(raw, roleOf, config, [], pipeline);
+    return issue.trusted || approvedOnce(raw, roleOf, config) ? normalizeIssue(raw, roleOf, config, closingPullRequests(raw.number, run), pipeline) : issue;
   });
 }
 
@@ -719,7 +760,7 @@ export function viewIssue(number, run = gh, config = operatorConfig()) {
     '--jq', '.[] | {id: .node_id, url: .html_url, body, createdAt: .created_at, association: .author_association, author: .user.login} | @json'])
     .split('\n').filter(Boolean).map((line) => JSON.parse(line));
   return {
-    ...normalizeIssue(raw, roles(run), config, closingPullRequests(number, run)),
+    ...normalizeIssue(raw, roles(run), config, closingPullRequests(number, run), pipelineAccount(run, config)),
     comments: comments.map((item) => ({
       id: item.id, author: item.author ?? null, authorRole: authorRole(item.association, config), body: item.body ?? '', createdAt: item.createdAt, url: item.url ?? null,
     })),
@@ -730,6 +771,14 @@ export function commentIssue(number, bodyFile, run = gh) {
   if (!bodyFile) throw new UsageError('issue comment needs --body-file');
   const url = run(['issue', 'comment', String(number), '--body-file', bodyFile]).trim().split('\n').at(-1);
   return { issue: number, url };
+}
+
+/** Adds and removes issue labels in one edit (the issue gate's question and admission labels, intake's question label). */
+export function editIssue(number, { add = [], remove = [] } = {}, run = gh) {
+  if (add.length + remove.length === 0) throw new UsageError('issue edit needs --add-label or --remove-label');
+  run(['issue', 'edit', String(number), ...add.flatMap((label) => ['--add-label', label]), ...remove.flatMap((label) => ['--remove-label', label])]);
+  const after = JSON.parse(run(['issue', 'view', String(number), '--json', 'labels']));
+  return { issue: number, labels: (after.labels ?? []).map((label) => label.name) };
 }
 
 const CLOSE_REASONS = { completed: 'completed', not_planned: 'not planned' };
@@ -843,6 +892,7 @@ export const SUBCOMMAND_FLAGS = {
   merge: ['--method'],
   'issue comment': ['--body-file'],
   'issue close': ['--reason', '--body-file'],
+  'issue edit': ['--add-label', '--remove-label'],
 };
 
 /** Every flag of this script: a missing value is never taken for another option. */
@@ -882,9 +932,9 @@ function number(value) {
   return parsed;
 }
 
-const SUBCOMMANDS = new Set(['pr list', 'pr view', 'pr create', 'pr ready', 'pr draft', 'pr edit', 'pr body', 'pr files', 'checks', 'threads', 'claim', 'factor', 'comment', 'notes', 'merge', 'events', 'issue list', 'issue view', 'issue comment', 'issue close']);
+const SUBCOMMANDS = new Set(['pr list', 'pr view', 'pr create', 'pr ready', 'pr draft', 'pr edit', 'pr body', 'pr files', 'checks', 'threads', 'claim', 'factor', 'comment', 'notes', 'merge', 'events', 'issue list', 'issue view', 'issue comment', 'issue close', 'issue edit']);
 
-const USAGE = 'usage: forge-github.mjs pr list|view <n>|create ...|ready <n>|draft <n>|edit <n> [--claim] [--milestone <m>] [--title <t>] [--body-file <f>] ...|body <n>|files <n> | checks <sha> | threads <n> [--unresolved] [--resolve <id> --body <text>] | claim take|release <n> | factor set|clear <n> --name <f> | comment <n> --body-file <f> | notes <n> | merge <n> --method <m> | events <n> | issue list|view <n>|comment <n> --body-file <f>|close <n> --reason completed|not_planned --body-file <f>';
+const USAGE = 'usage: forge-github.mjs pr list|view <n>|create ...|ready <n>|draft <n>|edit <n> [--claim] [--milestone <m>] [--title <t>] [--body-file <f>] ...|body <n>|files <n> | checks <sha> | threads <n> [--unresolved] [--resolve <id> --body <text>] | claim take|release <n> | factor set|clear <n> --name <f> | comment <n> --body-file <f> | notes <n> | merge <n> --method <m> | events <n> | issue list|view <n>|comment <n> --body-file <f>|close <n> --reason completed|not_planned --body-file <f>|edit <n> [--add-label <l>]... [--remove-label <l>]...';
 
 /** Runs one subcommand and returns what it prints: JSON, or plain text for `pr body`. */
 export function execute(args, run = gh) {
@@ -917,6 +967,7 @@ export function execute(args, run = gh) {
     if (action === 'view') return viewIssue(number(target), run);
     if (action === 'comment') return commentIssue(number(target), option(args, '--body-file'), run);
     if (action === 'close') return closeIssue(number(target), option(args, '--reason'), option(args, '--body-file'), run);
+    if (action === 'edit') return editIssue(number(target), { add: options(args, '--add-label'), remove: options(args, '--remove-label') }, run);
   }
   throw new UsageError(USAGE);
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HELD_CLAIM_CASES, STALE_CLAIM_CASES, assertHeldClaims, assertStaleClaims, digestExclusions, issueCandidates, issueCleanup } from './discovery-contract.mjs';
+import { HELD_CLAIM_CASES, PLAN_REVIEW_CASES, STALE_CLAIM_CASES, assertHeldClaims, assertPlanReviewRoutes, assertStaleClaims, digestExclusions, issueCandidates, issueCleanup, issueGateRequests } from './discovery-contract.mjs';
 
 // The rule as discovery-contract.md > Stale claims states it: the record's job is neither queued nor
 // running, whatever its subject, and the label was not applied after the record was written.
@@ -84,4 +84,35 @@ test('a queue issue is a candidate only while trusted and closed by no open or m
   assert.deepEqual(issueCleanup([issue(7, { state: 'closed', closingPrs: [{ number: 34, state: 'merged' }] })]), []);
   // A body edited at or after the merge is no evidence of what the merge closed.
   assert.deepEqual(issueCleanup([issue(8, { state: 'open', closingPrs: [{ number: 35, state: 'merged', editedAfterMerge: true }] })]), []);
+});
+
+test('the gate asks to screen or assess each untaken issue at the step it stands, and nothing while paused', () => {
+  const gate = (step, digest = 'aaaaaaaaaaaa') => ({ step, digest, reason: 'r', role: 'read' });
+  const issues = [
+    { number: 1, gate: gate('screen') },
+    { number: 2, gate: gate('assess', 'bbbbbbbbbbbb') },
+    { number: 3, gate: gate('wait') },
+    { number: 4, gate: gate('screen'), closingPrs: [{ number: 40, state: 'open' }] },
+    { number: 5, gate: gate('screen') },
+    { number: 6 },
+  ];
+  assert.deepEqual(issueGateRequests(issues, [{ number: 50, closes: [5] }]), [
+    { operation: 'screen', subject: 'issue-1', key: 'screen:1:aaaaaaaaaaaa', input: { issue: 1, digest: 'aaaaaaaaaaaa' } },
+    { operation: 'assess', subject: 'issue-2', key: 'assess:2:bbbbbbbbbbbb', input: { issue: 2, digest: 'bbbbbbbbbbbb' } },
+  ]);
+  assert.deepEqual(issueGateRequests(issues, [], { queueAdmission: 'paused' }), []);
+});
+
+// The rows as discovery-contract.md > Routing a pull request states them for queue and planReview.
+const planRoute = ({ milestone, covered, head, ownerInput, report }) => {
+  if (covered) return null;
+  if (milestone === 'queue') return { operation: 'plan', key: `plan:${head}:${ownerInput}` };
+  if (milestone === 'planReview') return { operation: 'plan', reason: 'review', key: `plan-review-lost:${head}:${ownerInput}:${report}` };
+  return null;
+};
+
+test('the plan review routes pass the rule as stated, and a discovery that drops a stopped review chain fails by name', () => {
+  assert.equal(assertPlanReviewRoutes(planRoute), PLAN_REVIEW_CASES.length);
+  const drops = (input) => (input.milestone === 'planReview' ? null : planRoute(input));
+  assert.throws(() => assertPlanReviewRoutes(drops), /lost its review chain/);
 });

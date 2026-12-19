@@ -1,6 +1,7 @@
 {
   "milestones": {
     "queue": "In Queue",
+    "planReview": "Plan Review",
     "development": "Development",
     "codeReview": "Code Review",
     "verification": "Verification",
@@ -18,7 +19,8 @@
     "question": "owner:question",
     "handoff": "pipeline:handoff",
     "approved": "ai:approved",
-    "uxApproved": "ai:ux-approved"
+    "uxApproved": "ai:ux-approved",
+    "admitted": "owner:admitted"
   },
   "allowedAuthors": ["OWNER", "MEMBER", "COLLABORATOR"],
   "slots": ["d1", "d2", "d3"],
@@ -29,6 +31,16 @@
   "queueAdmission": "open",
   "quotas": { "Defects": 1, "Issues": 1 },
   "issues": { "label": "pipeline:queue", "source": "Issues" },
+  "issueGate": {
+    "roles": ["admin", "maintain"],
+    "screen": {
+      "command": "<command asking one decision model: request JSON on stdin, answers JSON on stdout>",
+      "models": ["<model>", "<model>"],
+      "thresholds": { "flag": 0.3, "reject": 0.7 },
+      "dailyLimit": 50
+    },
+    "assess": "operator-judge-issue"
+  },
   "ciWorkflows": ["Build"],
   "requiredWorkflows": [],
   "questionMarker": "operator:question",

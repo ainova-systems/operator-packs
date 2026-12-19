@@ -46,11 +46,17 @@ only through profile `forge_cli`.
 | `merge_skill` | `git-merge-pr` | an accept-ready pull request | the merge; no label | refuse unless every required check is green on it, no review thread is unresolved, the pull request is mergeable, the state label is `ai:completed` (or there is no `ai:*` label) and every declared factor is fresh at head; then merge by profile `merge_method`, confirm the pull request reads merged and report the merge commit |
 | `sync_base_skill` | `git-to-base` | the slot, optionally one branch | nothing on the PR | return the slot to the integration branch, fast-forward it, and remove only local branches whose pull request merged (or the named closed one) |
 | `product_review_skill` | `none`: no product review (*Product review*) | the pull request's request, plan and diff at one head, and its body | nothing itself: one `## Product review (change) - <VERDICT>` report, `head: <sha> - body: <digest>`, and the route of a `RETURN`, which `operator-product-review` posts; `ai:approved` | judge read-only whether the change is the right product for its users: `APPROVE`, or `RETURN` only when a blocker or concern stands with its evidence, naming where it goes back - `development`, `plan`, or `owner` with the one question to ask |
+| `plan_review_skill` | `none`: no plan review (*Plan review*) | the pull request's request, criteria and plan at one head, and its body | nothing itself: one `## Plan review - <VERDICT>` report, `head: <sha> - body: <digest>`, and the findings, which `operator-plan-review` posts | judge read-only whether the plan delivers what was asked, consistently with the project's rules, decisions and precedent, as the smallest clean change: `APPROVE`; `REVISE` with findings the planner can fix; `OWNER` with the one question only the owner can answer |
 | `ux_review_skill` | `none`: no UX review (*UX review*) | the pull request at one head, its diff and the QA deployment serving that head | nothing itself: one `## UX review - <VERDICT>` report naming the head, which `operator-verify` posts; `ai:ux-approved` | judge the screens the change renders differently, on the running deployment, against their closest shipped sibling and their look before the change: `APPROVE`, or `RETURN` only for a departure the change introduced, each finding citing the change and the capture, naming where it goes back - `development`, or `owner` with the one question to ask |
 
 Profile `flow_implement` is the implementation itself: `auto` resolves as core does (the project's
 own execution skill when one is installed, else one subagent working to the plan's slices); a skill
 name runs that skill.
+
+Profile `flow_plan`, when set, writes every plan, and `operator-plan` never chooses its form: that
+skill decides by its own profile keys whether the change gets a record - none, the plan then going in
+the pull request body under `## Plan`; a single file; a folder - and where the record lives. Unset, the
+plan goes on the repository queue item, or in the body when the item is not in the repository.
 
 ## The input
 
@@ -60,7 +66,8 @@ The prompt names the input file and the result path; the same paths are in `$OPE
 - `run` — `id`, `jobId`, `workflow`, `operation`, `attempt`;
 - `member` — the slot the run works in: the pull request's slot (*The slot stays with its pull request*), or a free one
   for intake and clarification (absent when run by hand: the checkout's own name gives it);
-- `subject` — `pr-<n>`, `queue` for intake, or `clarify-queue` for selecting an item to clarify;
+- `subject` — `pr-<n>`, `queue` for intake, `clarify-queue` for selecting an item to clarify, or
+  `issue-<n>` for the issue gate's operations (*Issue gate*);
 - `input` — pointers only: `pr`, `head`, `ci`, `milestone`; a review gets `checkout` (the slot it
   judges), `body` (a file holding the PR body) and `final` (not for the product review), and its
   verdict also `output` (the findings file);
@@ -122,7 +129,7 @@ Model, effort and retries per operation, and a reference manifest: `references/r
 ## Milestones
 
 A pull request's milestone names the phase that may take it. Skills name the milestones by
-their role in `operator_config` `milestones` - `queue`, `development`, `codeReview`,
+their role in `operator_config` `milestones` - `queue`, `planReview` with a plan review (*Plan review*), `development`, `codeReview`,
 `verification`, `humanReview`, `mergeQueue`, and `clarification` for a clarification slot's pull request - and read the project's title for each role there before comparing or
 setting one; a title is never written into a skill. `codeReview` holds a pull request while the
 runtime reviews its head and `operator-review` posts the verdict (and the product review of a finished
@@ -180,7 +187,7 @@ sends it to the operation named there, which returns it to `development`.
 - **Owner labels are re-read before every write, and between the steps of a long round.**
   `owner:onhold`, `owner:rejected` or `owner:cancelled` appearing stops the run where it stands:
   commit and push nothing more, drop `ai:processing`, result `noop` - a closed attempt belongs to
-  intake, which keeps what the run pushed. Skills read `owner:*` and never write it, the `question` label (*Asking the owner*) excepted.
+  intake, which keeps what the run pushed. A skill writes an `owner:*` label only as *Owner labels* allows.
 - **The slot stays with its pull request.** A pull request lives in the slot its latest
   `<!-- operator:slot <slot> -->` comment names, else the one its branch names
   (`<prefix><slot>-<slug>`), from intake until it merges or closes; it holds that slot meanwhile. A
@@ -222,8 +229,13 @@ with its default title; read the configured title for the role before comparing 
 | `owner:revalidate` | verify again, even on an unchanged head | `operator-verify` |
 | `owner:rejected` | close this attempt; the item stays in the queue with the reason | `operator-intake` |
 | `owner:cancelled` | close this attempt and drop the item from the queue | `operator-intake` |
+| `owner:admitted` (`labels.admitted`, issues only) | admit this issue text to the queue (*Issue gate*) | the forge's gate decision, which `operator-intake` reads |
 
-Cancellation outranks rejection. A run whose owner label disappears mid-run re-reads and follows
+An `owner:*` label states the owner's decision. The owner sets or removes it, or an agent does on the
+owner's instruction or by a rule this contract documents - the `question` label (*Asking the owner*),
+and the removal of an admission label a newer verdict voided (*Issue gate*); an agent never sets one on
+its own judgement. `owner:accepted` is for a pull request only and means "merge this head"; on an issue
+it means nothing, and only `labels.admitted` admits one. Cancellation outranks rejection. A run whose owner label disappears mid-run re-reads and follows
 the label that stands.
 
 ## Asking the owner
@@ -327,6 +339,55 @@ the steps below exists and every phase runs as before.
   (*Asking the owner*, resumed by `implement`). Like a code review, the next finished head is reviewed
   again; the same head is reviewed again only after the owner has spoken.
 
+## Issue gate
+
+A project whose `operator_config` sets `issueGate` (with `issues`; keys `references/operator-config.md`)
+admits a queue issue only once its current text has passed every stage it configured. Unset, issues are
+trusted as `references/forge-contract.md` > Trust says and nothing below exists.
+
+- **Screen** (`issueGate.screen`): deterministic checks, and decision models with no tools, so the text
+  steers nothing - prompt injection, hidden text, secrets, malicious or destructive requests, social
+  engineering. Verdict `pass`, `flag` or `reject`. The runtime's `screen` operation runs
+  `scripts/issue-gate.mjs screen`.
+- **Assess** (`issueGate.assess`): an agent in the engine `operator.yaml` gives the `assess` operation
+  judges, read-only, whether the request fits the project's product and architecture: `fit`, `concerns`
+  or `decline` (`references/issue-assess.schema.json`); `scripts/issue-gate.mjs assess-verdict` posts it.
+- **Trust.** An author holding one of `issueGate.roles` (repository roles from the forge's permission
+  API) goes straight in on a `pass` and a `fit`. Anyone else, and any `flag`, `concerns` or `decline` -
+  or `reject` of a role author - waits for `labels.admitted` applied by an account holding one of those
+  roles after the newest verdict. A `reject` of anyone else's text is final for that text.
+
+Each verdict is one issue comment by the pipeline, marked `<!-- operator:gate <stage> <digest> <verdict> -->`
+with the note marker; the digest is of the title and body it judged, so an edit is judged again, and a
+label applied before a verdict or an edit admits nothing. A verdict counts only from the pipeline's own
+account - the one profile `forge_cli` is authenticated as - or an account holding one of
+`issueGate.roles`; anyone else's comment carrying the marker, a collaborator's who can only push
+included, is ignored. A comment quotes nothing
+from the issue; an assessment's summary is published only for a role author. After each verdict the
+`question` label stands on the issue exactly while it waits for the admission label, and a standing
+admission label the verdict made void is removed, so applying it again records a new event. The forge
+puts the decision on every issue (`gate`, `trusted`), discovery asks for the stage it stands at, and
+intake takes only an admitted issue, by the text it re-reads.
+
+## Plan review
+
+A project whose profile `plan_review_skill` names a skill, and whose `operator_config` sets
+`milestones.planReview`, has every plan judged by an independent reviewer before implementation.
+Unset, none of the steps below exists and plan hands off to development as before.
+
+- **When.** `operator-plan`'s hand-off moves the pull request to `planReview` instead of `development`
+  and asks for `plan-review`, input `{ pr, head, checkout, body }` as the product review's request
+  takes them (*Product review*), key `plan-review:<head>:<body digest, or none>:<newest owner input
+  id, or none>`, ending `:retry-<run.jobId>` when `input.reason` is `review`. A chain that stops is
+  asked again through discovery's row 10a (`references/discovery-contract.md`).
+- **The verdict.** The runtime runs profile `plan_review_skill` read-only in the engine and agent
+  `operator.yaml` names, and chains `plan-review-verdict`: `operator-plan-review` posts the report
+  unchanged. Its findings file holds `head`, `verdict`, `owner_question`, `findings` and `report`
+  (`references/plan-review.schema.json`).
+- **`APPROVE`** hands the pull request to development. **`REVISE`** returns it to the queue, where
+  `operator-plan` revises the plan against each finding, within profile `plan_review_rounds`; a spent
+  budget, and **`OWNER`**, ask the owner (*Asking the owner*, resumed by `plan`).
+
 ## UX review
 
 A project whose profile `ux_review_skill` names a skill has the screens every change renders
@@ -383,7 +444,7 @@ that skill (`/operator-plan <n>`).
 
 ## Scope / hand-off
 
-- The phase skills (`operator-intake`, `operator-plan`, `operator-implement`, `operator-review`,
+- The phase skills (`operator-intake`, `operator-plan`, `operator-plan-review`, `operator-implement`, `operator-review`,
   `operator-product-review`, `operator-verify`, `operator-merge`, `operator-clarify`) load this
   contract first; the code
   host is reached only through profile `forge_cli` (on GitHub, this skill's `scripts/forge-github.mjs`).
@@ -392,4 +453,4 @@ that skill (`/operator-plan <n>`).
 
 - A run never takes a pull request another run holds, except the takeover this contract allows.
 - A run pushes no branch but its pull request's; an `operator/leftover/*` branch stays local.
-- A run never writes an `owner:*` label other than the question label, and never awards itself a factor.
+- A run writes an `owner:*` label only as *Owner labels* allows, and never awards itself a factor.

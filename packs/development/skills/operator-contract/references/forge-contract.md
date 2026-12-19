@@ -30,6 +30,7 @@ platform cannot serve fails with a named capability gap, never an emulation.
 | `issue list` | `[issue]`, the open issues carrying the queue label (`operator_config` `issues`), or every open issue when it names no label, oldest first; `[]` when the project has no issue queue. The `closingPrs` of an issue that is trusted, or that an account able to triage labelled at some point, include the pull requests whose body closes it on any base; any other issue's only those the platform links |
 | `issue view <n>` | `issue` with every comment, its `closingPrs` including pull requests whose body closes it on any base |
 | `issue comment <n> --body-file <f>` | `{ issue, url }` |
+| `issue edit <n> [--add-label <l>]... [--remove-label <l>]...` | `{ issue, labels }`; one edit (the issue gate's and intake's labels) |
 | `issue close <n> --reason completed\|not_planned --body-file <f>` | `{ issue, state: closed, changed }`; the file is the closing comment, and an issue already closed is left as it is |
 
 `pr` = `{ number, url, title, body, draft, state: open|merged|closed, head: { ref, sha }, base: { ref },
@@ -39,7 +40,7 @@ this repository on its host, never another's) outside code and HTML comments, re
 link them only on its default branch.
 
 `issue` = `{ number, url, title, body, state: open|closed, stateReason, labels, author, authorRole, createdAt,
-revisedAt, trusted, trust, closingPrs: [{ number, state: open|merged|closed, editedAfterMerge }], comments? }`;
+revisedAt, trusted, trust, closingPrs: [{ number, state: open|merged|closed, editedAfterMerge }], comments?, gate? }`;
 `editedAfterMerge` says a merged pull request's body changed at or after its merge, so it is no evidence of
 what the merge closed; `revisedAt` is the
 latest of its creation, text edit, title rename, queue-label application, and an owner's or member's comment
@@ -53,6 +54,14 @@ issue template applies is applied for its author - and neither the text nor the 
 edit in the same second as the label counts as after it.
 Without a queue label only the author counts. `trust` says which, or why not; applying the label again trusts an edited text. A skill reads only the
 comments whose `authorRole` is `owner` or `member`.
+
+With `operator_config` `issueGate` set, the gate decides instead and the queue label only selects:
+`gate` = `{ digest, step: screen|assess|rejected|wait|admitted, reason, role }`, decided by
+`gateDecision` in `scripts/issue-gate.mjs` from the text's digest, the author's repository role and that
+of whoever last applied `labels.admitted` (the platform's permission API), the latest edit or rename, and
+the verdict comments of the account this implementation is authenticated as (the pipeline's own; on
+GitHub the token's user) or of an account holding one of `issueGate.roles`, each role read once per call; `trusted` is `step` `admitted` and `trust` its
+`reason` (`operator-contract` > Issue gate). Another platform's implementation feeds the same function.
 
 `--takeover` is the one way past a standing claim, and a skill uses it only where `operator-contract`
 lets a run take over its own earlier claim or a stale one.

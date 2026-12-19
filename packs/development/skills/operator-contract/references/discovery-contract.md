@@ -18,7 +18,7 @@ and `operator trigger` that delivers an answer, are the runtime's operation cont
 | `--body-digest <n> [--body <path>]` | One line: the body digest of pull request `<n>`, or of the body file `<path>` |
 | `--owner-input <n>` | JSON `{ "report": null \| { id, createdAt, url, title }, "input": [{ id, kind: comment\|review, createdAt, url, body, inline? }] }` |
 
-A request is `{ operation, subject: pr-<n> | queue | clarify-queue, key, member: <slot>, input }`.
+A request is `{ operation, subject: pr-<n> | queue | clarify-queue | issue-<n>, key, member: <slot>, input }`.
 The key is `<route>:<head>` followed by every value that changes the answer (CI state and run
 attempts, QA state, the latest owner input id, the steps and body digests, the latest owner-label change,
 `stale-<job>`), so an unchanged state asks once and a changed one asks again. The development route
@@ -39,8 +39,8 @@ already covers is skipped.
 | 1 | not in a pipeline milestone; `onhold`; `processing` (unless stale, or a held claim's, below); `handoff` without `cancelled` or `rejected` (intake adopts it, Queues) | skip | - |
 | 2a | `cancelled` or `rejected`, in a delivery slot | `intake` | `close:<label>:<head>` |
 | 2b | `cancelled` or `rejected`, in a clarification slot | `clarify`, `step: close` | `close:<label>:<head>` |
-| 3 | conflicts with the integration branch, past `queue` | `implement`, `reason: conflict` | `conflict:<head>` |
-| 4 | carries a `sendBack` label, past `queue`, and is that label's oldest takeable PR | the label's operation, `reason: sendback`, `label` | `sendback:<label>:<head>` |
+| 3 | conflicts with the integration branch, past `queue` and `planReview` | `implement`, `reason: conflict` | `conflict:<head>` |
+| 4 | carries a `sendBack` label, past `queue` and `planReview`, and is that label's oldest takeable PR | the label's operation, `reason: sendback`, `label` | `sendback:<label>:<head>` |
 | 5 | `revalidate`, not a draft in `verification` | `verify` | `revalidate:<head>:…` |
 | 6 | in `humanReview`/`mergeQueue` and the steps digest differs from the last passing verification's, or the body digest from the last passing review's (verify then returns the stale review to development) | `verify` | `steps:<head>:s-<digest>`, `body:<head>:b-<digest>` |
 | 7 | in `humanReview`/`mergeQueue` and the head is not the one the last verification judged | `verify` | `moved:<head>` |
@@ -49,6 +49,7 @@ already covers is skipped.
 | 8b | in `humanReview`/`mergeQueue`, not a draft, profile `pr_success_factors` declares `labels.uxApproved` and it is not fresh: the label missing, or the newest `## UX review` report not an `APPROVE` naming this head | `verify` | `ux:<head>:qa-<state>:<owner input>` |
 | 9 | `accepted`, in `humanReview`/`mergeQueue` | `merge` | `merge:<head>:…` |
 | 10 | `queue` | `plan` | `plan:<head>:<owner input>` |
+| 10a | `planReview` (a job covering it is skipped above, so the plan review chain stopped) | `plan`, `reason: review` | `plan-review-lost:<head>:<owner input>:<latest stage report id>` |
 | 11 | `development`; skip while CI runs after a `CLEAN` review of this head with no newer owner input and no unresolved thread, and while `ai:manual` or `ai:failed` stands with no owner input after its `## Outcome` report (waiting for the owner) | `implement` | `implement:<head>:<ci>:<owner input>:<latest stage report id>` |
 | 11a | `codeReview` (a job covering it is skipped above, so the review chain stopped - the code review's or the product review's) | `implement`, `reason: review` | `review-lost:<head>:<ci>:<owner input>:<latest stage report id>` |
 | 12 | `verification`, draft: only the oldest draft, only while fewer than `readyLimit` PRs are ready | `verify` (it promotes) | `admit:<head>:<ready count>` |
@@ -59,7 +60,8 @@ A pull request in a clarification slot routes instead: `clarification` → `clar
 `clarify`); owner input after its last report → `clarify` (`revise`); a `## Clarification - READY`
 report at the head or `accepted`, with CI decided → `clarify` (step `merge`).
 
-Not discovery's: `review` is requested by `operator-implement`'s result; `review-verdict` by the
+Not discovery's: `plan-review` is requested by `operator-plan`'s result and `plan-review-verdict` by
+the plan review job's result (`operator-contract` > Plan review); `review` is requested by `operator-implement`'s result; `review-verdict` by the
 review job's result (the manifest chains it); `product-review`, besides row 8a, by `operator-review`'s
 or `operator-implement`'s result (`operator-contract` > Product review); `product-review-verdict` by
 the product review job's result; an owner answer resumes the asking operation. A product review
@@ -68,7 +70,8 @@ report is a stage report like any other: it moves row 11's key and the owner-inp
 ## Queue admission
 
 Read `operator_config` on each pass. With `queueAdmission: paused`, emit neither a `queue` nor
-a `clarify-queue` request, including issue intake and hand-off adoption, even with free slots.
+a `clarify-queue` request, including issue intake and hand-off adoption, even with free slots, nor the
+issue gate's `issue-<n>` requests.
 Keep routing every `pr-<n>`, including close, resumed answers, clarification in progress, QA
 admission and merge. The same guard applies by hand and just before a queued selection writes.
 A pause leaves slots, rankings and `quotas` unchanged. The default `open` uses the ordinary gates
@@ -86,6 +89,7 @@ The runtime does not read this setting. Wire it into project discovery before re
 |---|---|---|
 | `queue` | a free delivery slot, or the slot the pull request already lives in, and an open pull request carrying `labels.handoff`, in any milestone, without `processing`, `onhold`, `cancelled` or `rejected`, whose head is not on a fork and which no job or wait covers | `intake`, `input: { handoff: <n>, head }` for the oldest such pull request by creation, `member` its slot (`operator-contract` > The slot stays with its pull request), a manual slot included, when it has one no other pull request holds, else the first free delivery slot; key `handoff:<n>:<head>:<member>:e-<id of the label's latest labeled event>`, so a label the owner applies again asks again. Ahead of every queue item; `quotas` do not count it |
 | `queue` | a free delivery slot (`slots`, never `manualSlots`, that no open pipeline PR has as its slot, `operator-contract` > The slot stays with its pull request) and at least one queue item eligible under profile `flow_queue`, or one queue issue (below) | `intake`, `member` the first free slot, key `intake:<fingerprint of the candidates, open PRs and quotas>`; an issue's entry carries its number and `revisedAt` |
+| `issue-<n>` | `operator_config` `issueGate` set, and an open queue issue no open pull request closes whose `gate.step` is `screen` or `assess` (`forge-contract.md` > Trust) | that operation, `input: { issue: <n>, digest }`, key `<step>:<n>:<digest>`, no slot: `issueGateRequests` (`scripts/discovery-contract.mjs`). An edit is a new digest, so it is judged again (`operator-contract` > Issue gate) |
 | `clarify-queue` | a free clarification slot (`clarifySlots`) and at least one item waiting on an owner decision | `clarify`, step `select`, `candidates`: the top `clarifyCandidates` ranked items, key `clarify-queue:<fingerprint>` |
 
 The label means the hand-over is done: the adoption keeps the branch name and binds the
@@ -256,18 +260,19 @@ A new head starts over. The marker is the pipeline's own writing, never owner in
 | `qa` | QA state | discovery | verify |
 | `milestone` | title | discovery | every phase skill |
 | `handoff` | number | discovery, a hand-off adoption (Queues) | intake |
-| `reason` | `conflict` \| `sendback` \| `review` | discovery, rows 3-4 and 11a | implement, the send-back operation |
+| `reason` | `conflict` \| `sendback` \| `review` | discovery, rows 3-4, 10a and 11a | implement, plan, the send-back operation |
+| `issue`, `digest` | number, digest | discovery, the issue gate; `digest` is the judged text's (`issue.gate.digest`) | the gate's `screen` and `assess` operations, `assess-verdict` |
 | `label` | label name | discovery, row 4 | the send-back operation |
 | `staleClaim` | job id | discovery, stale claims | every phase skill (takeover) |
 | `heldClaim` | URL | discovery, an answered held claim: the held comment; `reply` then holds the owner's answer | every phase skill (takeover) |
 | `since`, `minutes`, `heldCommentAt`, `then` | ISO time, number, ISO time, request | discovery, a held claim (Held claims) | `held-claim` |
 | `step` | `select\|clarify\|revise\|close\|merge` | discovery, clarification | clarify |
 | `candidates` | `[path]` | discovery, `clarify-queue` | clarify |
-| `evidence` | URL, or a list of URLs | `operator-verify`'s route back to development; `operator-product-review`'s routes back, with the report and the owner input given during the review | implement, plan |
-| `checkout` | absolute path | `operator-implement`'s `review` request; a `product-review` request a phase skill makes | the review jobs and their verdicts |
-| `body` | absolute path | `operator-implement`'s `review` request; a `product-review` request a phase skill makes: the PR body for the review to read | the verdicts (which remove it) |
+| `evidence` | URL, or a list of URLs | `operator-verify`'s route back to development; `operator-product-review`'s and `operator-plan-review`'s routes back, with the report and the owner input given during the review | implement, plan |
+| `checkout` | absolute path | `operator-implement`'s `review` request; a `product-review` or `plan-review` request a phase skill makes | the review jobs and their verdicts |
+| `body` | absolute path | `operator-implement`'s `review` request; a `product-review` or `plan-review` request a phase skill makes: the PR body for the review to read | the verdicts (which remove it) |
 | `final` | boolean | `operator-implement`'s `review` request: only review and CI stand between the head and verification | review-verdict |
-| `output` | absolute path | the review job or the product review job: the findings file | review-verdict, product-review-verdict |
+| `output` | absolute path | the review, product review, plan review or assessment job: the findings file | review-verdict, product-review-verdict, plan-review-verdict, assess-verdict |
 | `question`, `reply` | id, URL | the runtime, resuming a wait; `reply` also discovery, an answered held claim | the asking skill; every phase skill for a held claim |
 | `member` | slot name | the runtime, from the request's `member` (discovery sets it there, not in `input`) | intake, clarify, every slot-bound skill |
 
@@ -323,4 +328,5 @@ means not available.
 `STALE_CLAIM_CASES` and throws naming the first it answers wrongly; `assertHeldClaims(heldClaim)` does
 the same for the held-claim decision and `HELD_CLAIM_CASES`; `digestExclusions(<profile
 digest_exclude value>, <operator_config>)` returns the blocks a digest removes and throws when
-`digestExclude` names others. `scripts/queue-items.test.mjs` exercises repository items, paused admission and archive retries against a sample project policy.
+`digestExclude` names others; `assertPlanReviewRoutes(route)` runs the routing of rows 10 and 10a on
+`PLAN_REVIEW_CASES`; `issueGateRequests(issues, prs, config)` returns the issue gate's requests. `scripts/queue-items.test.mjs` exercises repository items, paused admission and archive retries against a sample project policy.

@@ -17,7 +17,7 @@ factors: the owner's answers are its review, and the owner does not read it agai
 | Trigger | `input.step`: `select` (subject `clarify-queue`, a free clarification slot, ranked `candidates`); `clarify` (the clarification milestone, or owner input after the last report); `close` (`owner:rejected` / `owner:cancelled`); `merge` (a `## Clarification - READY` report at the head, or `owner:accepted`) |
 | Work | Select one item and open its draft pull request; plan the answer from the repository; ask the owner one question at a time; record each answer in the documents |
 | Evidence | PR URL, item path, commit SHAs, the `## Clarification` report URL; merge SHA |
-| Next | questions settled → `mergeQueue`, no next (discovery asks for `merge` once CI decides); open question → `needs-input`, resume `clarify`; merged or closed → `done` |
+| Next | questions settled → `mergeQueue`, no next (discovery asks for `merge` once CI decides); open question → `needs-input`, resume `clarify`; merged or closed → `done` with `endSubjects: ["pr-<n>"]`; a select run that opened a pull request also names it in `slotSubject` |
 
 ## Select (`step: select`)
 
@@ -44,7 +44,8 @@ factors: the owner's answers are its review, and the owner does not read it agai
    or automated gates, only Task, Approach and Open questions, so a reader is into the problem in
    seconds. Record the key, entry link and clarification purpose as discovery requires. Say in
    Task which candidates were weighed and why this one. Claim the new PR, set the
-   clarification milestone, and go on with Clarify in this run.
+   clarification milestone, and go on with Clarify in this run; its result, whatever it is, adds
+   `"slotSubject": "pr-<n>"` (`operator-contract` > The result).
 
 ## Clarify (`step: clarify`)
 
@@ -81,7 +82,8 @@ factors: the owner's answers are its review, and the owner does not read it agai
    attempt starts from that reason; cancelled → the reason and `clarifySkip: true`, so it is not
    offered again. A missing reason is an owner question (`resume: clarify`). Then post one note
    naming the outcome, close the PR without deleting its remote branch, drop the claim, and run
-   profile `sync_base_skill` for the branch.
+   profile `sync_base_skill` for the branch. Result `done` with `"endSubjects": ["pr-<n>"]`
+   (`operator-contract` > The result).
 
 ## Merge (`step: merge`)
 
@@ -94,7 +96,8 @@ factors: the owner's answers are its review, and the owner does not read it agai
    threads and its guards. Check out the head, move it to `mergeQueue`, profile `forge_cli pr ready <n>`, then
    invoke profile `merge_skill`: the owner's answers recorded in the READY report are the authorization, as
    the owner set for clarification pull requests (or `owner:accepted`). Record its confirmed merge
-   SHA and run profile `sync_base_skill`. Stale evidence → one note naming it, `noop`.
+   SHA and run profile `sync_base_skill`. Result `done` with `"endSubjects": ["pr-<n>"]` once the
+   merge is confirmed (`operator-contract` > The result). Stale evidence → one note naming it, `noop`.
 
 ## Run by hand
 

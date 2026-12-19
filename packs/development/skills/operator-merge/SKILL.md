@@ -14,11 +14,12 @@ Merge applies the owner's acceptance to one verified head; it is the `merge` ope
 | Trigger | `owner:accepted` on a `humanReview` or `mergeQueue` PR |
 | Work | validate the acceptance and the live evidence; profile `merge_skill` (default `git-merge-pr`); profile `sync_base_skill` (default `git-to-base`) |
 | Evidence | confirmed merge commit SHA and PR URL |
-| Next | merged → `done`; stale or blocked → one marked refusal comment, `noop` |
+| Next | merged → `done` with `endSubjects: ["pr-<n>"]`; stale or blocked → one marked refusal comment, `noop` |
 
 ## Steps
 
-1. **Re-check the PR.** Require OPEN, `humanReview` or `mergeQueue`, and `owner:accepted`. A moved
+1. **Re-check the PR.** Require OPEN, `humanReview` or `mergeQueue`, and `owner:accepted`; one that
+   already reads merged or closed ends `noop` with `endSubjects: ["pr-<n>"]` (`operator-contract` > The result). A moved
    `input.head`, changed milestone, `owner:onhold`, or another run's `ai:processing` (a HELD report, `operator-contract`) ends `noop`.
    Rejection, cancellation, a requested revalidation or a send-back label (`operator_config`
    `sendBack`) blocks the merge.
@@ -57,6 +58,11 @@ Merge applies the owner's acceptance to one verified head; it is the `merge` ope
    maintenance (`operator-contract` > `references/discovery-contract.md` > After delivery merges).
    Where profile `flow_queue` enables archival, hand off the key and merge evidence after sync.
    Report an archive failure separately. Never retry the merge or push to the reviewed branch.
+   Result `done` with the merge SHA and the pull request URL as evidence and
+   `"endSubjects": ["pr-<n>"]`, the merge being confirmed: the pull request's work is over
+   (`operator-contract` > The result). A failure after the confirmed merge - a cleanup, an issue or an
+   archive hand-off - still names the subject, since the merge stands; a slot hold, which a failed
+   result leaves as it is, then ends through discovery (`discovery-contract.md` > Ended work).
 6. **Report a refusal.** Stale evidence or an unmet gate → one comment naming exactly what is stale
    and which stage must refresh it, ending with the note marker, then `noop`. Reuse an identical
    standing refusal instead of repeating it. A command or cleanup failure is `failed` with its
@@ -70,7 +76,8 @@ owner's own merge.
 ## Verify
 
 - The pull request reads merged with the merge commit this run recorded, every issue it closes reads
-  closed when the project has an issue queue, and the slot is back on the integration branch; a refusal left exactly one marked comment naming what blocked it.
+  closed when the project has an issue queue, the slot is back on the integration branch, and the
+  result names `pr-<n>` in `endSubjects`; a refusal left exactly one marked comment naming what blocked it.
 
 ## Scope / hand-off
 

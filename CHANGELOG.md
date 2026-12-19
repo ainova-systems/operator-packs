@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The run that ends a pull request's work tells the runtime so (`operator-contract` > The result): `operator-merge` after a confirmed merge, `operator-intake` after closing a rejected or cancelled attempt, and `operator-clarify` after merging or closing its pull request return `endSubjects: ["pr-<n>"]`, so that pull request's per-subject tabs close, its sessions are forgotten and its open waits end. A run that finds its pull request already merged or closed ends `noop` naming it the same way.
+- Discovery names work ended outside the pipeline (`discovery-contract.md` > Ended work): every `pr-<n>` subject the runtime still keeps - in the input's `slotHolds`, its open waits, kept tabs and claims records - whose pull request is no longer open, through the new helper `endedSubjects(kept, open)` in `discovery-contract.mjs`. A failed read ends nothing.
+- `operator-intake` and `operator-clarify` hand the slot to the pull request they open or adopt (`slotSubject: "pr-<n>"`), so a slot is held for that pull request rather than for the queue.
+
+**Updating:** a project's discovery adds `endedSubjects` to its result as `endSubjects`. Turn on the runtime's `hold: subject` pool option only after that (`runtime-manifest.md` > Slot holds): a hold ends only through `endSubjects`, so without it a pull request merged or closed by hand keeps its slot for good.
+
 ## [0.28.0] - 2026-12-19
 
 An issue's stage in the issue gate shows in the issue list, and the product review judges every configured aspect before it approves.

@@ -70,3 +70,15 @@ is the one most often unavailable, takes `retries: 4`. A retried run re-reads th
   phase of a pull request bound to one runs there; discovery alone keeps intake out of them.
 - With the clarification pack: a pool of the slots `operator_config` `clarifySlots` names, and a
   `clarify` operation in it (commented out in the example).
+
+## Slot holds
+
+A runtime that offers the pool option `hold: subject` keeps a delivery slot for the subject whose run
+took it - across runs, idle time and restarts - until a result names that subject in `endSubjects`;
+only `operator slot release` frees it otherwise. Turn it on for the delivery pool, and for the
+clarification pool, only once the project's discovery returns `endSubjects` for ended work
+(`discovery-contract.md` > Ended work): the phase skills name a pull request's subject when they merge
+or close it (`operator-contract` > The result), but a pull request merged or closed by hand is ended
+by discovery alone, and without it that slot stays held for good. Then follow the runtime's adoption
+step: `operator status`, and `operator slot release` for each slot it shows held for unknown work
+that is free.

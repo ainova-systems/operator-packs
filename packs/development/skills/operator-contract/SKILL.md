@@ -74,12 +74,15 @@ The prompt names the input file and the result path; the same paths are in `$OPE
   a fix sent back by verification gets `evidence`; a resumed question gets `question` and `reply` (a
   comment URL); an answered held claim gets `heldClaim` and `reply`, read and recorded like a resumed
   question's answer under the question id `held-<the number at the end of the held comment's URL>`. Every field, its type and its producer: `references/discovery-contract.md` > The input;
-- `trigger` — what started the job (`kind` is `timer`, `next`, `resume` or `manual`).
+- `trigger` — what started the job (`kind` is `timer`, `next`, `resume` or `manual`);
+- `slotHolds` — with a `hold: subject` pool, the runtime's slot holds, `[{ pool, member, subject, since }]`:
+  discovery reads them for ended work (`references/discovery-contract.md` > Ended work).
 
 **The input is a pointer, never the state.** Re-read the live pull request
 (profile `forge_cli pr view <n>`) before writing anything.
 A head that moved, a milestone that changed or a pull request that closed ends the run `noop` with
-the reason: discovery asks again for the new state.
+the reason: discovery asks again for the new state. A merged or closed one is also named in
+`endSubjects` (*The result*).
 
 ## The result
 
@@ -114,6 +117,19 @@ End by writing exactly one JSON file at the result path:
   job and no phase runs twice for one state. A skill keeps its own key only for what discovery never
   asks: a review, a route back to development carrying evidence, an answered question.
 - Evidence is a link or a SHA a reader can open, never pasted log text.
+- **The run that ends a pull request's work says so.** Once a merge is confirmed, or the pull request
+  reads closed, its result adds `"endSubjects": ["pr-<n>"]`: the runtime closes that subject's
+  per-subject tabs, forgets its sessions, ends its open waits (`ended`) and, in a `hold: subject`
+  pool, frees its slot (`references/runtime-manifest.md` > Slot holds). That is `operator-merge` after
+  the merge, `operator-intake` and `operator-clarify` after closing an attempt, and `operator-clarify`
+  after merging its pull request. A run that finds its pull request already merged or closed ends
+  `noop` naming it the same way. No run names `queue`, `clarify-queue`, an `issue-<n>` or the subject
+  of a pull request that is still open. Work ended outside the pipeline - a merge or a close by hand -
+  is discovery's to name (`references/discovery-contract.md` > Ended work).
+- **The run that opens a pull request hands it the slot.** An intake under `queue`, or a
+  clarification select under `clarify-queue`, that opened or adopted pull request `<n>` in its slot
+  adds `"slotSubject": "pr-<n>"`, so a `hold: subject` pool holds the slot for that pull request, not
+  for the queue. A runtime without slot holds ignores the field.
 
 ## The manifest
 
@@ -214,7 +230,8 @@ sends it to the operation named there, which returns it to `development`.
   confirmed merge it returns to the integration branch with profile `sync_base_skill` unscoped
   (profile `merge_skill` has deleted the branch); a closed attempt deletes its local PR branch, and
   the slot returns scoped to that branch. The run that merges or closes the pull request also
-  deletes (`git branch -D`) every local `operator/leftover/*` branch the pull request's notes name.
+  deletes (`git branch -D`) every local `operator/leftover/*` branch the pull request's notes name,
+  and names the pull request's subject in `endSubjects` (*The result*).
 
 ## Owner labels
 

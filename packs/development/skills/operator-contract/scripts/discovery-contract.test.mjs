@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HELD_CLAIM_CASES, PLAN_REVIEW_CASES, STALE_CLAIM_CASES, assertHeldClaims, assertPlanReviewRoutes, assertStaleClaims, digestExclusions, issueCandidates, issueCleanup, issueGateRequests } from './discovery-contract.mjs';
+import { HELD_CLAIM_CASES, PLAN_REVIEW_CASES, STALE_CLAIM_CASES, assertHeldClaims, assertPlanReviewRoutes, assertStaleClaims, digestExclusions, endedSubjects, issueCandidates, issueCleanup, issueGateRequests } from './discovery-contract.mjs';
 
 // The rule as discovery-contract.md > Stale claims states it: the record's job is neither queued nor
 // running, whatever its subject, and the label was not applied after the record was written.
@@ -115,4 +115,28 @@ test('the plan review routes pass the rule as stated, and a discovery that drops
   assert.equal(assertPlanReviewRoutes(planRoute), PLAN_REVIEW_CASES.length);
   const drops = (input) => (input.milestone === 'planReview' ? null : planRoute(input));
   assert.throws(() => assertPlanReviewRoutes(drops), /lost its review chain/);
+});
+
+test('the subjects whose pull request is no longer open end, from every record the runtime keeps, and nothing else', () => {
+  const kept = {
+    slotHolds: [{ pool: 'development-slot', member: 'd1', subject: 'pr-12', since: '2026-12-01T00:00:00Z' }, { pool: 'development-slot', member: 'd2', subject: 'queue', since: '2026-12-01T00:00:00Z' }],
+    waits: [{ id: 'w1', subject: 'pr-7' }, { id: 'w2', subject: 'pr-30' }],
+    tabs: [{ subject: 'pr-12', operation: 'implement' }, { subject: 'issue-4', operation: 'assess' }, { subject: 'clarify-queue', operation: 'clarify' }],
+    claims: [{ key: 'pr-3', value: { job: 'j1' } }, { key: 'pr-30', value: { job: 'j2' } }],
+  };
+  // pr-30 is open in any milestone, so it is kept; merged pr-12, closed pr-7 and pr-3 end, each once, by number.
+  assert.deepEqual(endedSubjects(kept, [{ number: 30 }, { number: 41 }]), ['pr-3', 'pr-7', 'pr-12']);
+  assert.deepEqual(endedSubjects(kept, [3, 7, 12, 30]), []);
+  // Subject strings are read as they stand; only pr-<n> is ever a pull request subject.
+  assert.deepEqual(endedSubjects({ slotHolds: ['pr-5', 'queue', 'pr-05', 'pr-', 'issue-5', 'pr-5x'] }, []), ['pr-5']);
+  assert.deepEqual(endedSubjects({}, []), []);
+  assert.deepEqual(endedSubjects(undefined, []), []);
+});
+
+test('without a readable list of open pull requests nothing ends', () => {
+  const kept = { slotHolds: [{ subject: 'pr-12' }] };
+  assert.throws(() => endedSubjects(kept), /open must list every open pull request/);
+  assert.throws(() => endedSubjects(kept, null), /open must list every open pull request/);
+  assert.throws(() => endedSubjects(kept, [{ title: 'no number' }]), /not a pull request number/);
+  assert.throws(() => endedSubjects({ waits: { subject: 'pr-12' } }, []), /waits must be a list/);
 });

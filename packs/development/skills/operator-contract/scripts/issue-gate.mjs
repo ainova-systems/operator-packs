@@ -136,11 +136,16 @@ export function gateMarker(body) {
   return match && text.includes(NOTE) ? { stage: match[1], digest: match[2], verdict: match[3] } : null;
 }
 
-/** The verdicts among an issue's comments: only those of accounts that speak for the project count. */
-export function gateVerdicts(comments) {
+/**
+ * The verdicts among an issue's comments `[{ author, body, createdAt }]`: only those whose author
+ * `counts(author)` - the pipeline's own account, or one holding a gate role - so anyone else's comment
+ * carrying the marker, a write-only collaborator's included, is no verdict. `counts` is asked only for
+ * the authors of marked comments.
+ */
+export function gateVerdicts(comments, counts) {
   return (comments ?? []).flatMap((comment) => {
-    const marker = ['owner', 'member'].includes(comment.authorRole) ? gateMarker(comment.body) : null;
-    return marker ? [{ ...marker, at: comment.createdAt }] : [];
+    const marker = gateMarker(comment.body);
+    return marker && comment.author && counts(comment.author) ? [{ ...marker, at: comment.createdAt }] : [];
   });
 }
 

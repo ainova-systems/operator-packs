@@ -571,7 +571,7 @@ export function events(number, run = gh) {
 const ISSUE_FIELDS = 'number url title body state stateReason createdAt lastEditedAt authorAssociation author{login} labels(first:100){nodes{name}} '
   + 'closedByPullRequestsReferences(first:25,includeClosedPrs:true){nodes{number state mergedAt lastEditedAt}} '
   + 'timelineItems(last:100,itemTypes:[LABELED_EVENT,RENAMED_TITLE_EVENT]){nodes{__typename ... on LabeledEvent{createdAt label{name} actor{login}} ... on RenamedTitleEvent{createdAt}}} '
-  + 'comments(last:100){nodes{authorAssociation createdAt lastEditedAt body}}';
+  + 'comments(last:100){nodes{authorAssociation author{login} createdAt lastEditedAt body}}';
 const ISSUES_QUERY = `query($owner:String!,$name:String!,$label:String!,$endCursor:String){repository(owner:$owner,name:$name){issues(first:50,after:$endCursor,states:OPEN,labels:[$label],orderBy:{field:CREATED_AT,direction:ASC}){nodes{${ISSUE_FIELDS}} pageInfo{hasNextPage endCursor}}}}`;
 // Every open issue, for a queue that names no label.
 const ALL_ISSUES_QUERY = `query($owner:String!,$name:String!,$endCursor:String){repository(owner:$owner,name:$name){issues(first:50,after:$endCursor,states:OPEN,orderBy:{field:CREATED_AT,direction:ASC}){nodes{${ISSUE_FIELDS}} pageInfo{hasNextPage endCursor}}}}`;
@@ -637,7 +637,7 @@ function approvedOnce(raw, roleOf, config) {
  * The issue gate's input from the platform's issue (issue-gate.mjs > gateDecision): the author's and the
  * admission label's applier's repository roles, read through the permission API, and the latest edit.
  */
-export function gateInput(raw, roleOf, config, settings) {
+export function gateInput(raw, roleOf, config, settings, pipeline = null) {
   const roleless = (login) => login === raw.author?.login && !ASSOCIATED.has(raw.authorAssociation);
   const roleOfLogin = (login) => (!login || roleless(login) ? 'none' : roleOf(login));
   const timeline = raw.timelineItems?.nodes ?? [];
@@ -648,7 +648,9 @@ export function gateInput(raw, roleOf, config, settings) {
     role: roleOfLogin(raw.author?.login),
     admission: applied ? { at: applied.createdAt, role: roleOfLogin(applied.actor?.login) } : null,
     editedAt: edits.sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) ?? null,
-    verdicts: gateVerdicts((raw.comments?.nodes ?? []).map((item) => ({ authorRole: authorRole(item.authorAssociation, config), body: item.body, createdAt: item.createdAt }))),
+    // A verdict counts from the pipeline's own account - the one this script is authenticated as - or a gate role.
+    verdicts: gateVerdicts((raw.comments?.nodes ?? []).map((item) => ({ author: item.author?.login ?? null, body: item.body, createdAt: item.createdAt })),
+      (login) => login === pipeline || settings.roles.includes(roleOfLogin(login))),
   };
 }
 
@@ -679,11 +681,11 @@ function closingPr(pr) {
 }
 
 /** An issue in the contract's shape; `closing` adds pull requests the platform did not link. */
-export function normalizeIssue(raw, roleOf, config = operatorConfig(), closing = []) {
+export function normalizeIssue(raw, roleOf, config = operatorConfig(), closing = [], pipeline = null) {
   const prs = new Map();
   for (const pr of [...(raw.closedByPullRequestsReferences?.nodes ?? []), ...closing]) prs.set(pr.number, closingPr(pr));
   const settings = gateSettings(config);
-  const gate = settings ? gateDecision(gateInput(raw, roleOf, config, settings), settings) : null;
+  const gate = settings ? gateDecision(gateInput(raw, roleOf, config, settings, pipeline), settings) : null;
   return {
     number: raw.number,
     url: raw.url,
@@ -703,7 +705,12 @@ export function normalizeIssue(raw, roleOf, config = operatorConfig(), closing =
   };
 }
 
-/** One role lookup per account per call. */
+/** The account this script is authenticated as: the pipeline's own, whose gate verdicts count (`issue-gate.mjs`). Read only with a gate. */
+export function pipelineAccount(run = gh, config = operatorConfig()) {
+  return config.issueGate ? run(['api', 'user', '--jq', '.login']).trim() || null : null;
+}
+
+/** One role lookup per account per call: a discovery pass asks each account's role once. */
 function roles(run) {
   const known = new Map();
   return (login) => {
@@ -738,10 +745,11 @@ export function listIssues(run = gh, config = operatorConfig()) {
   const output = run(['api', 'graphql', '--paginate', '-F', 'owner={owner}', '-F', 'name={repo}', ...query,
     '--jq', '.data.repository.issues.nodes[] | @json']);
   const roleOf = roles(run);
+  const pipeline = pipelineAccount(run, config);
   return output.split('\n').filter(Boolean).map((line) => {
     const raw = JSON.parse(line);
-    const issue = normalizeIssue(raw, roleOf, config);
-    return issue.trusted || approvedOnce(raw, roleOf, config) ? normalizeIssue(raw, roleOf, config, closingPullRequests(raw.number, run)) : issue;
+    const issue = normalizeIssue(raw, roleOf, config, [], pipeline);
+    return issue.trusted || approvedOnce(raw, roleOf, config) ? normalizeIssue(raw, roleOf, config, closingPullRequests(raw.number, run), pipeline) : issue;
   });
 }
 
@@ -752,7 +760,7 @@ export function viewIssue(number, run = gh, config = operatorConfig()) {
     '--jq', '.[] | {id: .node_id, url: .html_url, body, createdAt: .created_at, association: .author_association, author: .user.login} | @json'])
     .split('\n').filter(Boolean).map((line) => JSON.parse(line));
   return {
-    ...normalizeIssue(raw, roles(run), config, closingPullRequests(number, run)),
+    ...normalizeIssue(raw, roles(run), config, closingPullRequests(number, run), pipelineAccount(run, config)),
     comments: comments.map((item) => ({
       id: item.id, author: item.author ?? null, authorRole: authorRole(item.association, config), body: item.body ?? '', createdAt: item.createdAt, url: item.url ?? null,
     })),

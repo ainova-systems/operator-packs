@@ -356,8 +356,10 @@ trusted as `references/forge-contract.md` > Trust says and nothing below exists.
 
 Each verdict is one issue comment by the pipeline, marked `<!-- operator:gate <stage> <digest> <verdict> -->`
 with the note marker; the digest is of the title and body it judged, so an edit is judged again, and a
-label applied before a verdict or an edit admits nothing. Only verdicts of `owner` or `member` authors
-count, so the pipeline's account must speak for the project (`allowedAuthors`). A comment quotes nothing
+label applied before a verdict or an edit admits nothing. A verdict counts only from the pipeline's own
+account - the one profile `forge_cli` is authenticated as - or an account holding one of
+`issueGate.roles`; anyone else's comment carrying the marker, a collaborator's who can only push
+included, is ignored. A comment quotes nothing
 from the issue; an assessment's summary is published only for a role author. After each verdict the
 `question` label stands on the issue exactly while it waits for the admission label, and a standing
 admission label the verdict made void is removed, so applying it again records a new event. The forge

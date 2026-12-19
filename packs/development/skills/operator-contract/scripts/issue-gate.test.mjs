@@ -81,12 +81,20 @@ test('every stage is optional: without screen and assessment only the role or th
   assert.equal(decide({ verdicts: [v('assess', 'fit')] }, settings({ assess: 'x' })).step, 'wait');
 });
 
-test('only a verdict comment of an account that speaks for the project, with the note marker, counts', () => {
+test('only a verdict comment of the pipeline or a gate role, with the note marker, counts', () => {
   const body = (verdict) => `Issue screen.\n\n<!-- operator:gate screen ${D} ${verdict} -->\n<!-- operator:note -->\n`;
   assert.deepEqual(gateMarker(body('pass')), { stage: 'screen', digest: D, verdict: 'pass' });
   assert.equal(gateMarker(`<!-- operator:gate screen ${D} pass -->`), null);
-  const verdicts = gateVerdicts([{ authorRole: 'other', body: body('pass'), createdAt: T0 }, { authorRole: 'owner', body: body('flag'), createdAt: T1 }]);
+  const asked = [];
+  const counts = (login) => { asked.push(login); return ['pipeline', 'keeper'].includes(login); };
+  const verdicts = gateVerdicts([
+    { author: 'writer', body: body('pass'), createdAt: T0 },
+    { author: 'keeper', body: body('flag'), createdAt: T1 },
+    { author: 'chatty', body: 'No marker here.', createdAt: T1 },
+    { author: null, body: body('pass'), createdAt: T2 },
+  ], counts);
   assert.deepEqual(verdicts, [{ stage: 'screen', digest: D, verdict: 'flag', at: T1 }]);
+  assert.deepEqual(asked, ['writer', 'keeper'], 'only the authors of marked comments are looked up');
 });
 
 test('the deterministic checks find text a reader does not see or an agent must not run, each a flag unless set otherwise', () => {

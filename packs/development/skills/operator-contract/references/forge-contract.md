@@ -59,7 +59,8 @@ With `operator_config` `issueGate` set, the gate decides instead and the queue l
 `gate` = `{ digest, step: screen|assess|rejected|wait|admitted, reason, role }`, decided by
 `gateDecision` in `scripts/issue-gate.mjs` from the text's digest, the author's repository role and that
 of whoever last applied `labels.admitted` (the platform's permission API), the latest edit or rename, and
-the verdict comments of `owner` or `member` authors; `trusted` is `step` `admitted` and `trust` its
+the verdict comments of the account this implementation is authenticated as (the pipeline's own; on
+GitHub the token's user) or of an account holding one of `issueGate.roles`, each role read once per call; `trusted` is `step` `admitted` and `trust` its
 `reason` (`operator-contract` > Issue gate). Another platform's implementation feeds the same function.
 
 `--takeover` is the one way past a standing claim, and a skill uses it only where `operator-contract`

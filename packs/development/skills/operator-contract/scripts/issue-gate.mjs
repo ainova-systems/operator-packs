@@ -5,7 +5,9 @@
 // whoever must admit it has: an author holding one of `issueGate.roles` goes straight in on a clean
 // screen and a `fit` assessment; anything else needs the admission label (`labels.admitted`), applied
 // by such a role after the newest verdict and before any edit. Every verdict names the digest of the
-// text it judged, so an edit is judged again.
+// text it judged, so an edit is judged again. With `issueGate.labels` set, a stage label on the issue
+// shows the current text's verdict in the issue list; it is a view written after each verdict, never
+// read back: the verdict comments stay the record.
 //
 // The decision (`gateDecision`) is pure, and the forge script puts it on every issue (`issue.gate`).
 // Two operations write verdicts, each a contract 1 script (`--describe` answers {"contract": 1}):
@@ -40,7 +42,11 @@ export function issueDigest({ title, body }) {
   return createHash('sha256').update(title ?? '').update('\0').update(body ?? '').digest('hex').slice(0, 12);
 }
 
-const GATE_KEYS = ['roles', 'screen', 'assess'];
+const GATE_KEYS = ['roles', 'screen', 'assess', 'labels'];
+/** The stage labels `issueGate.labels` may name, worst last. */
+export const STAGE_LABELS = ['screened', 'flagged', 'rejected'];
+/** The stage label each verdict shows: a clean verdict, one the owner must weigh, a refusal. */
+export const STAGE_OF = { pass: 'screened', fit: 'screened', flag: 'flagged', concerns: 'flagged', reject: 'rejected', decline: 'rejected' };
 const SCREEN_KEYS = ['command', 'models', 'thresholds', 'dailyLimit', 'checks', 'deterministic'];
 
 /**
@@ -77,7 +83,22 @@ export function gateSettings(config, base = process.cwd()) {
     screen = { command: s.command ?? null, models, thresholds, dailyLimit, checks: s.checks ? resolve(base, s.checks) : DEFAULT_CHECKS, deterministic };
   }
   if (gate.assess !== undefined && (typeof gate.assess !== 'string' || !gate.assess)) fail('assess must name the assessing skill');
-  return { roles, label: config.labels?.admitted || DEFAULT_ADMISSION_LABEL, screen, assess: gate.assess ?? null };
+  const label = config.labels?.admitted || DEFAULT_ADMISSION_LABEL;
+  const stageLabels = {};
+  if (gate.labels !== undefined) {
+    const named = gate.labels;
+    if (typeof named !== 'object' || named === null || Array.isArray(named)) fail('labels must be an object');
+    // A stage label is removed whenever another verdict stands, so it must never be a label anything else reads.
+    const taken = new Set([label, config.issues.label, ...Object.values(config.labels ?? {})].filter(Boolean));
+    for (const [key, name] of Object.entries(named)) {
+      if (!STAGE_LABELS.includes(key)) fail(`unknown key labels.${key}; the stage labels are ${STAGE_LABELS.join(', ')}`);
+      if (typeof name !== 'string' || !name) fail(`labels.${key} must be a label name`);
+      if (taken.has(name)) fail(`labels.${key} ${name} is already a label the pipeline reads`);
+      taken.add(name);
+    }
+    Object.assign(stageLabels, named);
+  }
+  return { roles, label, screen, assess: gate.assess ?? null, stageLabels };
 }
 
 /**
@@ -150,17 +171,21 @@ export function gateVerdicts(comments, counts) {
 }
 
 /**
- * Where an issue stands in the gate: `{ digest, step, reason, role }`, step one of `screen` or
+ * Where an issue stands in the gate: `{ digest, step, reason, role, judged }`, step one of `screen` or
  * `assess` (that stage has not judged this text), `rejected` (the screen rejected an outside author's
  * text: only a new text is judged again), `wait` (the admission label is missing or void) and
  * `admitted`. Input: `digest` of the current text, `role` the author's repository role, `admission` the
  * latest application of the admission label `{ at, role }` or null, `editedAt` the latest edit of the
  * text or title or null, `verdicts` from `gateVerdicts`.
+ * `judged` holds the newest verdict of each configured stage on the current text, `{ screen?, assess? }`.
  */
 export function gateDecision({ digest, role, admission, editedAt, verdicts }, settings) {
   const roleAuthor = settings.roles.includes(role);
-  const out = (step, reason) => ({ digest, step, reason, role: role ?? 'none' });
   const current = (stage) => verdicts.filter((v) => v.stage === stage && v.digest === digest).sort((a, b) => ms(a.at) - ms(b.at)).at(-1);
+  const judged = {};
+  if (settings.screen && current('screen')) judged.screen = current('screen').verdict;
+  if (settings.assess && current('assess')) judged.assess = current('assess').verdict;
+  const out = (step, reason) => ({ digest, step, reason, role: role ?? 'none', judged });
   // Why the admission label does not admit what was judged at `since`, or null when it does.
   const voids = (since) => {
     if (!admission) return `${settings.label} is not applied`;
@@ -224,9 +249,19 @@ export function nextStep(stage, verdict, roleAuthor, settings) {
 }
 
 /**
+ * The stage label key for the current text's verdicts (`gate.judged`): the worst any stage gave, so an
+ * assessment's `fit` never hides the screen's `flag`; null before any stage judged this text.
+ */
+export function stageOf(judged) {
+  const keys = Object.values(judged ?? {}).map((verdict) => STAGE_OF[verdict]).filter(Boolean);
+  return keys.length === 0 ? null : keys.reduce((a, b) => (STAGE_LABELS.indexOf(b) > STAGE_LABELS.indexOf(a) ? b : a));
+}
+
+/**
  * After a verdict: the question label stands exactly while the issue waits for the admission label, and
  * a standing admission label the gate now finds void is removed, so the owner can apply it again (a
- * label applied while it stands records nothing).
+ * label applied while it stands records nothing). With `issueGate.labels`, exactly the stage label of
+ * the current verdict stands (`stageOf`); every other configured one goes.
  */
 export function reconcile(issue, settings, labels) {
   const add = [];
@@ -235,6 +270,10 @@ export function reconcile(issue, settings, labels) {
   if (waits && !issue.labels.includes(labels.question)) add.push(labels.question);
   if (!waits && issue.labels.includes(labels.question)) remove.push(labels.question);
   if (waits && issue.labels.includes(settings.label)) remove.push(settings.label);
+  const stages = settings.stageLabels ?? {};
+  const want = stages[stageOf(issue.gate?.judged)] ?? null;
+  if (want && !issue.labels.includes(want)) add.push(want);
+  for (const name of Object.values(stages)) if (name !== want && issue.labels.includes(name)) remove.push(name);
   return { add, remove };
 }
 

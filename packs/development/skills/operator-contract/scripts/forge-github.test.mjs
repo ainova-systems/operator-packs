@@ -868,6 +868,7 @@ test('with the gate an issue is trusted only once admitted, and its text is judg
   assert.deepEqual([gate(ISSUE).trusted, gate(ISSUE).gate.step, gate(ISSUE).gate.role], [false, 'screen', 'none']);
   const judged = { ...ISSUE, comments: { nodes: [verdictComment('screen', digest, 'pass', '2026-11-13T11:00:00Z'), verdictComment('assess', digest, 'fit', '2026-11-13T11:10:00Z')] } };
   assert.equal(gate(judged).gate.step, 'wait');
+  assert.deepEqual(gate(judged).gate.judged, { screen: 'pass', assess: 'fit' });
   const ok = { ...judged, timelineItems: { nodes: [labelled('maintainer'), admitted('maintainer', '2026-11-13T11:20:00Z')] } };
   assertShape('issue', gate(ok));
   assert.deepEqual([gate(ok).trusted, gate(ok).gate.step], [true, 'admitted']);

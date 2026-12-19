@@ -56,12 +56,12 @@ Without a queue label only the author counts. `trust` says which, or why not; ap
 comments whose `authorRole` is `owner` or `member`.
 
 With `operator_config` `issueGate` set, the gate decides instead and the queue label only selects:
-`gate` = `{ digest, step: screen|assess|rejected|wait|admitted, reason, role }`, decided by
+`gate` = `{ digest, step: screen|assess|rejected|wait|admitted, reason, role, judged }`, decided by
 `gateDecision` in `scripts/issue-gate.mjs` from the text's digest, the author's repository role and that
 of whoever last applied `labels.admitted` (the platform's permission API), the latest edit or rename, and
 the verdict comments of the account this implementation is authenticated as (the pipeline's own; on
 GitHub the token's user) or of an account holding one of `issueGate.roles`, each role read once per call; `trusted` is `step` `admitted` and `trust` its
-`reason` (`operator-contract` > Issue gate). Another platform's implementation feeds the same function.
+`reason`, and `judged` (`{ screen?, assess? }`) the newest verdict of each configured stage on the current text (`operator-contract` > Issue gate). Another platform's implementation feeds the same function.
 
 `--takeover` is the one way past a standing claim, and a skill uses it only where `operator-contract`
 lets a run take over its own earlier claim or a stale one.

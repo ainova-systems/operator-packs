@@ -369,6 +369,18 @@ admission label the verdict made void is removed, so applying it again records a
 puts the decision on every issue (`gate`, `trusted`), discovery asks for the stage it stands at, and
 intake takes only an admitted issue, by the text it re-reads.
 
+**Stage labels** (`issueGate.labels`, unset by default). So an issue's stage shows in the forge's issue
+list, the same write after each verdict keeps exactly one stage label on the issue: the one for the
+worst verdict any stage gave its current text (`gate.judged`) - `screened` for a `pass` or `fit`,
+`flagged` for a `flag` or `concerns`, `rejected` for a `reject` or `decline` - adding it and removing
+the other configured ones. A later `fit` never hides the screen's `flag`. Between an edit and the new
+text's first verdict the previous label stands; that verdict replaces it. No stage label marks a
+wait or an admission: the `question` label and `labels.admitted` already show them. A stage label
+is a view, never a record: the verdict comments stay the record, and discovery, the gate decision and
+intake never read a stage label, so one added or removed by hand changes nothing. The `operator:*`
+family names where an issue stands in the workflow, `owner:*` the person's decisions (*Owner labels*),
+`ai:*` runs and their factors (`references/pr-state.md`).
+
 ## Plan review
 
 A project whose profile `plan_review_skill` names a skill, and whose `operator_config` sets

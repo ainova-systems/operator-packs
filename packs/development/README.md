@@ -142,7 +142,10 @@ With `operator_config` `issueGate` set, trust is the issue gate's instead (`oper
 gate): the text is screened (deterministic checks and decision models), assessed by an agent, and
 admitted - straight in for an author holding one of `issueGate.roles` on a clean screen and a `fit`,
 otherwise by `owner:admitted` (`labels.admitted`) applied after the newest verdict. Every verdict is
-bound to the text it judged, so an edit is judged and admitted again.
+bound to the text it judged, so an edit is judged and admitted again. With `issueGate.labels` set, the
+gate also keeps one stage label on each issue - recommended `operator:screened`, `operator:flagged`,
+`operator:rejected` - so the issue list shows where each issue stands; the label is a view, and the
+verdict comments stay what admission reads.
 
 The issue holds the request and its outcome; the pull request holds the work and every question:
 

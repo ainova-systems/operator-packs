@@ -8,7 +8,7 @@ const ISSUE = { number: 12, url: 'u', title: 't', body: '', state: 'open', state
 test('every answer shape accepts a conforming answer', () => {
   const samples = {
     pr: PR,
-    issue: { ...ISSUE, comments: [{ id: 'c', author: 'a', authorRole: 'owner', body: 'b', createdAt: 'x', url: null }], gate: { digest: '0123456789ab', step: 'wait', reason: 'why', role: 'read' } },
+    issue: { ...ISSUE, comments: [{ id: 'c', author: 'a', authorRole: 'owner', body: 'b', createdAt: 'x', url: null }], gate: { digest: '0123456789ab', step: 'wait', reason: 'why', role: 'read', judged: { screen: 'flag' } } },
     issueComment: { issue: 12, url: 'u' },
     issueClose: { issue: 12, state: 'closed', changed: false },
     issueEdit: { issue: 12, labels: ['owner:question'] },
@@ -36,5 +36,6 @@ test('a field outside the contract fails naming it', () => {
   assert.throws(() => assertShape('issue', { ...ISSUE, trusted: 'yes' }), /issue\.trusted/);
   assert.throws(() => assertShape('issue', { ...ISSUE, closingPrs: [{ number: 7, state: 'MERGED' }] }), /issue\.closingPrs\[0\]\.state/);
   assert.throws(() => assertShape('issue', { ...ISSUE, gate: { digest: '0123456789ab', step: 'admit', reason: 'r', role: 'admin' } }), /issue\.gate\.step/);
+  assert.throws(() => assertShape('issue', { ...ISSUE, gate: { digest: '0123456789ab', step: 'wait', reason: 'r', role: 'admin', judged: { screen: 'fit' } } }), /issue\.gate\.judged\.screen/);
   assert.throws(() => assertShape('nope', {}), /no contract shape/);
 });

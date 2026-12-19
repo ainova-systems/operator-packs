@@ -34,7 +34,7 @@ Default label names: `processing` `ai:processing`, `accepted` `owner:accepted`, 
 | `queueAdmission` | `open` | `paused` stops both queue selections, leaving operations on existing pull requests running. Discovery and the phase skills enforce it independently of quotas (`discovery-contract.md` > Queue admission) |
 | `quotas` | `{}` | Open pipeline pull requests allowed per queue source, `{ "<source>": <n> }`; the issue source counts the pull requests that close a queue issue |
 | `issues` | unset (no issue queue) | `{ "label": "<label>", "source": "<name>" }`: open issues carrying the label are queue items of that source, in the place profile `flow_queue` gives the source (last when it names none). Only a trusted issue is taken (`forge-contract.md` > Trust); `source` is required once the key is set. Without `label`, every open issue is a queue item, and only one an `allowedAuthors` account opened is trusted; a `quotas` entry for the source keeps issues from taking every slot |
-| `issueGate` | unset (no gate: trust as `forge-contract.md` > Trust) | Requires `issues`. `{ roles, screen, assess }`, each optional: the gate a queue issue passes before intake may take it (`operator-contract` > Issue gate). See below |
+| `issueGate` | unset (no gate: trust as `forge-contract.md` > Trust) | Requires `issues`. `{ roles, screen, assess, labels }`, each optional: the gate a queue issue passes before intake may take it (`operator-contract` > Issue gate). See below |
 | `ciWorkflows` | every workflow run on the head | The workflow names whose runs decide CI for a head |
 | `requiredWorkflows` | `[]` | Workflow names that must each run successfully on the current head, even outside `ciWorkflows`. See `forge-contract.md` > Workflow evidence |
 | `ciStallMinutes` | `90` | Minutes a deciding run may stay queued with no job before discovery restarts it (`discovery-contract.md` > Stalled CI); `0` turns the restart off |
@@ -75,3 +75,11 @@ key is optional; an unknown key is refused (exit 2), so no credential is ever re
 | `screen.checks` | the pack's `references/issue-screen-checks.json` | The model checks, a path relative to this file |
 | `screen.deterministic` | every check `flag` | `{ "<check>": "flag" \| "reject" \| "off" }` for `hiddenComment`, `invisibleCharacters`, `encodedPayload`, `pipeToShell`, `secretLike` |
 | `assess` | unset (no assessment) | The skill the runtime's `assess` operation runs read-only on the issue, in the engine `operator.yaml` gives it; `operator-judge-issue` is the pack's |
+| `labels` | unset (no stage labels) | `{ screened, flagged, rejected }`, each a label name and each optional: the stage label the gate keeps on an issue so its stage shows in the issue list (`operator-contract` > Issue gate). Recommended `operator:screened`, `operator:flagged`, `operator:rejected`. A name must exist in the repository and differ from every other label the pipeline reads (`issues.label` and the top-level `labels`) |
+| `labels.screened` | - | Every stage that judged the current text found nothing: a screen `pass`, an assessment `fit` |
+| `labels.flagged` | - | A stage found something the owner weighs: a screen `flag` or an assessment `concerns` |
+| `labels.rejected` | - | A screen `reject` or an assessment `decline` |
+
+The stage labels are a view, never a record: the gate writes them after each verdict and nothing reads
+them back. The verdict comments decide; discovery and admission read only those (`gate`), so adding or
+removing a stage label by hand changes no issue's stage.

@@ -35,7 +35,7 @@ const SHAPES = {
     author: isNullableString, authorRole: oneOf('owner', 'member', 'other'), createdAt: isString, revisedAt: isString, trusted: (v) => typeof v === 'boolean', trust: isString,
     closingPrs: listOf(`${kind}.closingPrs`, (k, pr) => check(k, pr, { number: Number.isInteger, state: oneOf('open', 'merged', 'closed'), editedAfterMerge: (v) => typeof v === 'boolean' })),
     'comments?': listOf(`${kind}.comments`, (k, c) => check(k, c, { id: isString, author: isNullableString, authorRole: oneOf('owner', 'member', 'other'), body: isString, createdAt: isString, url: isNullableString })),
-    'gate?': (v) => { check(`${kind}.gate`, v, { digest: (d) => /^[0-9a-f]{12}$/.test(d), step: oneOf('screen', 'assess', 'rejected', 'wait', 'admitted'), reason: isString, role: isString }); return true; },
+    'gate?': (v) => { check(`${kind}.gate`, v, { digest: (d) => /^[0-9a-f]{12}$/.test(d), step: oneOf('screen', 'assess', 'rejected', 'wait', 'admitted'), reason: isString, role: isString, 'judged?': (j) => { check(`${kind}.gate.judged`, j, { 'screen?': oneOf('pass', 'flag', 'reject'), 'assess?': oneOf('fit', 'concerns', 'decline') }); return true; } }); return true; },
   }),
   issueEdit: (kind, value) => check(kind, value, { issue: Number.isInteger, labels: (v) => Array.isArray(v) && v.every(isString) }),
   issueComment: (kind, value) => check(kind, value, { issue: Number.isInteger, url: isNullableString }),

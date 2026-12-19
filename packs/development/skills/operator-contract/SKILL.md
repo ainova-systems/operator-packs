@@ -187,7 +187,7 @@ sends it to the operation named there, which returns it to `development`.
 - **Owner labels are re-read before every write, and between the steps of a long round.**
   `owner:onhold`, `owner:rejected` or `owner:cancelled` appearing stops the run where it stands:
   commit and push nothing more, drop `ai:processing`, result `noop` - a closed attempt belongs to
-  intake, which keeps what the run pushed. Skills read `owner:*` and never write it, the `question` label (*Asking the owner*) excepted.
+  intake, which keeps what the run pushed. A skill writes an `owner:*` label only as *Owner labels* allows.
 - **The slot stays with its pull request.** A pull request lives in the slot its latest
   `<!-- operator:slot <slot> -->` comment names, else the one its branch names
   (`<prefix><slot>-<slug>`), from intake until it merges or closes; it holds that slot meanwhile. A
@@ -231,8 +231,11 @@ with its default title; read the configured title for the role before comparing 
 | `owner:cancelled` | close this attempt and drop the item from the queue | `operator-intake` |
 | `owner:admitted` (`labels.admitted`, issues only) | admit this issue text to the queue (*Issue gate*) | the forge's gate decision, which `operator-intake` reads |
 
-`owner:accepted` is for a pull request only and means "merge this head"; on an issue it means
-nothing, and only `labels.admitted` admits one. Cancellation outranks rejection. A run whose owner label disappears mid-run re-reads and follows
+An `owner:*` label states the owner's decision. The owner sets or removes it, or an agent does on the
+owner's instruction or by a rule this contract documents - the `question` label (*Asking the owner*),
+and the removal of an admission label a newer verdict voided (*Issue gate*); an agent never sets one on
+its own judgement. `owner:accepted` is for a pull request only and means "merge this head"; on an issue
+it means nothing, and only `labels.admitted` admits one. Cancellation outranks rejection. A run whose owner label disappears mid-run re-reads and follows
 the label that stands.
 
 ## Asking the owner
@@ -450,5 +453,4 @@ that skill (`/operator-plan <n>`).
 
 - A run never takes a pull request another run holds, except the takeover this contract allows.
 - A run pushes no branch but its pull request's; an `operator/leftover/*` branch stays local.
-- A run never writes an `owner:*` label other than the question label, and never awards itself a factor.
-  The one exception is the issue gate's: it removes an admission label its newest verdict made void.
+- A run writes an `owner:*` label only as *Owner labels* allows, and never awards itself a factor.

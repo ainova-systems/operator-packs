@@ -16,6 +16,7 @@ An optional issue gate admits queue issues, an optional plan review judges each 
 
 ### Changed
 
+- `operator-contract` > Owner labels states who writes an `owner:*` label: the owner, or an agent on the owner's instruction or by a rule the contract documents, never on its own judgement.
 - `operator-plan` hands every plan to profile `flow_plan` when it is set, which decides the plan's record - none (the plan in the pull request body), a single file or a folder - and its place; without it, plans go where they did.
 
 **Updating:** both features are opt-in. A project with `flow_plan` set now has it called for every plan rather than only feature-sized ones, so update the spec pack first: the release that lets it choose no record, a single file or a folder ships before this one, and an earlier spec pack writes a full record for each plan.

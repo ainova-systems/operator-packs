@@ -260,8 +260,8 @@ head"; on an issue it means nothing, and only `labels.admitted` admits one. Canc
 rejection. A run whose owner label disappears mid-run re-reads and follows the label that stands.
 
 `owner:skipped` is the owner's decision taken in advance: the project records a deterministic skip
-rule - which pull requests may merge without the owner's review - and its discovery alone writes and
-removes the label, under the gates and freshness `references/discovery-contract.md` > Skipped review
+rule - which pull requests may merge without the owner's review - and its discovery writes and
+removes the label, a hand-over removing it too, under the gates and freshness `references/discovery-contract.md` > Skipped review
 states. It stands for the owner's review and nothing more: a manual step, an open question or a
 business gate still refuses the merge. The owner takes the decision back by removing the label -
 discovery then never writes it again at that head - or by adding `owner:onhold`; `owner:accepted` on
@@ -314,8 +314,9 @@ input starts the phase operation again.
   or a comment on an issue included: its review has no body of its own, so discovery reads the thread comment. A passing
   verification's note also carries `<!-- operator:verified <digest> -->` (`operator-verify`), and a
   passing review's `<!-- operator:reviewed <digest> -->` (`operator-review`). Discovery's note writing the
-  skip label carries `<!-- operator:skipped <head> -->`, and its note removing it
-  `<!-- operator:unskipped <head> -->` (`references/discovery-contract.md` > Skipped review). An adoption's note carries
+  skip label carries `<!-- operator:skipped <head> -->`, its note removing it
+  `<!-- operator:unskipped <head> -->`, and `operator-merge`'s refusal of a merge on it
+  `<!-- operator:merge-refused <head> -->` (`references/discovery-contract.md` > Skipped review). An adoption's note carries
   `<!-- operator:slot <slot> -->` (*The slot stays with its pull request*).
 - A note recording that a merged pull request's manual release step was applied carries
   `<!-- operator:release-step-done -->` (`operator-release` step 5).

@@ -173,28 +173,33 @@ With `labels.skipped` set, the project's discovery owns that label and the skip 
 the project records in its own configuration: which pull requests may merge without the owner's
 review - by the queue source of their item, the paths and size of their diff, their labels, their
 deployment notes. The rule is deterministic: the same pull request at the same head always gets the
-same answer, and no agent judges it. Only the runtime's call (no argument) writes; `--standalone` and
-`--request` evaluate the same rule and gates and write nothing.
+same answer, and no agent judges it. The review reads every open pull request that carries the label
+or is in `humanReview` or `mergeQueue`, before routing; one a queued or running job covers is left as
+it stands. Only the runtime's call (no argument) writes; `--standalone` and `--request` evaluate the
+same rule and gates, write nothing, and route no `merge` on a label this pass would remove.
 
-The review runs before routing, for each pull request discovery plans:
-
+- **Markers** count only in a comment by an `allowedAuthors` account that carries the note marker:
+  `<!-- operator:skipped <head> -->` and `<!-- operator:unskipped <head> -->` from discovery's notes,
+  and `<!-- operator:merge-refused <head> -->` from `operator-merge`'s refusal of a merge on the label.
 - **The gates** hold when the pull request is in `humanReview` or `mergeQueue`, not a draft, carries
-  `ai:completed` and every declared factor fresh at the head, CI decided green, no unresolved thread
-  and no standing change request, no `accepted`, `onhold`, `processing`, `rejected`, `cancelled`,
-  `revalidate` or `question` label and no `sendBack` label, and routing rows 1-8b ask for nothing:
-  without the label, the pull request would wait for the owner (row 14).
-- **Fresh** means the label stands and the newest skip marker on the pull request - the
-  `<!-- operator:skipped <head> -->` or `<!-- operator:unskipped <head> -->` its notes carry - is a
-  `skipped` one naming the current head.
+  `ai:completed` and every declared factor fresh at the head, CI decided green, no unresolved thread,
+  no standing change request and no `merge-refused` marker naming the head, no `accepted`, `onhold`,
+  `processing`, `rejected`, `cancelled`, `revalidate` or `question` label and no `sendBack` label,
+  and routing rows 1-8b ask for nothing: without the label, the pull request would wait for the owner
+  (row 14).
+- **Fresh** means the label stands and the newest `skipped` or `unskipped` marker is a `skipped` one
+  naming the current head.
 - **Write** when the rule admits the pull request, the gates hold and the label is absent: re-read the
-  live head first and write nothing if it moved; post one note naming the head and each rule check that
-  passed, ending with `<!-- operator:skipped <head> -->` and the note marker, then add the label. The
-  merge follows on a later pass (row 9).
-- **The owner's removal stands**: a label absent while the newest skip marker is a `skipped` one naming
-  the current head was removed by the owner, so discovery never writes it again at that head.
+  live head first and write nothing if it moved; add the label, then post one note naming the head and
+  each rule check that passed, ending with `<!-- operator:skipped <head> -->` and the note marker. The
+  merge follows on a later pass (row 9); a write that stopped between the two leaves a label that is not
+  fresh, which the next pass removes and writes again.
+- **The owner's removal stands**: a label absent while the newest `skipped` or `unskipped` marker is a
+  `skipped` one naming the current head was taken off by the owner, or by a hand-over, so discovery
+  never writes it again at that head.
 - **Remove** when the label stands but is not fresh, or the rule or a gate stops holding - in any
-  milestone, so a pull request sent back, handed over or returned to draft loses it: one note naming what
-  stopped holding, ending with `<!-- operator:unskipped <head> -->` and the note marker, then the edit.
+  milestone, so a pull request sent back or returned to draft loses it: one note naming what stopped
+  holding, ending with `<!-- operator:unskipped <head> -->` and the note marker, then the edit.
 - A failed read of anything the rule needs writes nothing and removes nothing; the pass reports it.
 
 ## Send-back order

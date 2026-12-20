@@ -19,8 +19,8 @@ Merge applies the owner's acceptance to one verified head; it is the `merge` ope
 ## Steps
 
 1. **Re-check the PR.** Require OPEN, `humanReview` or `mergeQueue`, and `owner:accepted` - or, with `labels.skipped`
-   set, `owner:skipped` fresh at `input.head`: the newest skip marker on the pull request is
-   `<!-- operator:skipped <input.head> -->` (`discovery-contract.md` > Skipped review); one that
+   set, `owner:skipped` fresh at `input.head`: the newest `skipped` or `unskipped` marker, counted as
+   `discovery-contract.md` > Skipped review counts it, is `<!-- operator:skipped <input.head> -->`; one that
    already reads merged or closed ends `noop` with `endSubjects: ["pr-<n>"]` (`operator-contract` > The result). A moved
    `input.head`, changed milestone, `owner:onhold`, or another run's `ai:processing` (a HELD report, `operator-contract`) ends `noop`.
    Rejection, cancellation, a requested revalidation or a send-back label (`operator_config`
@@ -70,7 +70,9 @@ Merge applies the owner's acceptance to one verified head; it is the `merge` ope
    archive hand-off - still names the subject, since the merge stands; a slot hold, which a failed
    result leaves as it is, then ends through discovery (`discovery-contract.md` > Ended work).
 6. **Report a refusal.** Stale evidence or an unmet gate → one comment naming exactly what is stale
-   and which stage must refresh it, ending with the note marker, then `noop`. Reuse an identical
+   and which stage must refresh it, ending with the note marker, then `noop`. A refusal of a merge on
+   `owner:skipped` also carries `<!-- operator:merge-refused <input.head> -->`, so discovery takes the
+   label off and the pull request waits for the owner's accept at that head. Reuse an identical
    standing refusal instead of repeating it. A command or cleanup failure is `failed` with its
    error, never a stale-evidence verdict.
 

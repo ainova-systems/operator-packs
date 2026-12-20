@@ -112,7 +112,7 @@ export function scan(prs, config) {
       else report.waiting.push(item);
     }
     const offered = [config.milestones.humanReview, config.milestones.mergeQueue].includes(pr.milestone?.title);
-    if (!offered || pr.isDraft || labels.has(config.labels.accepted)) continue;
+    if (!offered || pr.isDraft || labels.has(config.labels.accepted) || (config.labels.skipped && labels.has(config.labels.skipped))) continue;
     if (labels.has(config.labels.processing)) report.held.push({ ...describe(pr), reason: 'an agent holds it' });
     else report.ready.push(describe(pr));
   }

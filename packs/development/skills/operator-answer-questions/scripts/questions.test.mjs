@@ -7,7 +7,7 @@ import { isOwnerInput, main, parseArgs, scan } from './questions.mjs';
 
 const config = {
   milestones: { humanReview: 'Human Review', mergeQueue: 'Merge Queue' },
-  labels: { processing: 'ai:processing', accepted: 'owner:accepted', onhold: 'owner:onhold', rejected: 'owner:rejected', cancelled: 'owner:cancelled', question: 'owner:question' },
+  labels: { processing: 'ai:processing', accepted: 'owner:accepted', skipped: 'owner:skipped', onhold: 'owner:onhold', rejected: 'owner:rejected', cancelled: 'owner:cancelled', question: 'owner:question' },
   allowedAuthors: ['OWNER', 'MEMBER'],
 };
 
@@ -85,7 +85,7 @@ test('a held question is named by its comment, and a marker someone else wrote i
   assert.equal(scan([held], config).waiting[0].id, 'c4');
 });
 
-test('pull requests in human review or the merge queue wait for the accept, unless drafted, accepted, paused or held', () => {
+test('pull requests in human review or the merge queue wait for the accept, unless drafted, accepted, skipped, paused or held', () => {
   const report = scan([
     pr(1, { milestone: 'Human Review' }),
     pr(2, { milestone: 'Merge Queue' }),
@@ -93,6 +93,7 @@ test('pull requests in human review or the merge queue wait for the accept, unle
     pr(4, { milestone: 'Human Review', labels: ['owner:accepted'] }),
     pr(5, { milestone: 'Human Review', labels: ['owner:onhold'] }),
     pr(6, { milestone: 'Human Review', labels: ['ai:processing'] }),
+    pr(7, { milestone: 'Merge Queue', labels: ['owner:skipped'] }),
     pr(12, { milestone: 'Verification' }),
   ], config);
   assert.deepEqual(report.ready.map((item) => item.pr), [1, 2]);

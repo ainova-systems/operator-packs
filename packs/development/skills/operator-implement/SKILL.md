@@ -99,8 +99,8 @@ round runs, the claim, the hand-off to review and the move to `verification`. Lo
    clean review then moves the head to verification itself (`operator-review`). End `done` with
    `next: review`, subject `pr-<n>`, input
    `{ pr, head, checkout: <slot root, absolute>, body: <absolute path>, final }`, and key `review:<head>:oe-<id>`,
-   where `<id>` is the latest `owner:*` label event on the PR (profile `forge_cli events <n>`,
-   `none` when there is none): a review that a
+   where `<id>` is the latest `owner:*` label event on the PR other than `labels.skipped`'s (profile
+   `forge_cli events <n>`, `none` when there is none): a review that a
    pause interrupted is then asked for again. When this round pushed nothing because the review
    standing at the head judged an older body, the key ends `:b-<body digest>` (profile
    `operator_discover --body-digest <n>`), so each body version is reviewed once; unless that call

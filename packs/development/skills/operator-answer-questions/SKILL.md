@@ -69,8 +69,8 @@ while the person answers; whatever arrives after the run ends waits for the next
    can arrive while the person is still answering. Ask each `waiting` item this run has not asked yet
    (step 2), each once; the run ends when a scan finds none.
 
-4. **Report.** One line: answered, skipped. Then every `ready` pull request (linked title): each
-   waits for the person to test it and accept it with the `accepted` label (`operator_config`
+4. **Report.** One line: answered, skipped. Then every `ready` pull request (linked title), one
+   carrying `labels.skipped` excepted, since discovery merges it: each waits for the person to test it and accept it with the `accepted` label (`operator_config`
    `labels`), which this session adds through profile `forge_cli pr edit <n> --add-label` on their
    explicit word for that pull request. Then each `held` pull request with its reason. Nothing
    ready: one line says so.

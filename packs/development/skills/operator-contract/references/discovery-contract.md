@@ -20,8 +20,8 @@ and `operator trigger` that delivers an answer, are the runtime's operation cont
 
 A request is `{ operation, subject: pr-<n> | queue | clarify-queue | issue-<n>, key, member: <slot>, input }`.
 The key is `<route>:<head>` followed by every value that changes the answer (CI state and run
-attempts, QA state, the latest owner input id, the steps and body digests, the latest owner-label change,
-`stale-<job>`), so an unchanged state asks once and a changed one asks again. The development route
+attempts, QA state, the latest owner input id, the steps and body digests, the latest owner-label change - never an event of
+`labels.skipped`, which discovery writes itself (Skipped review) -, `stale-<job>`), so an unchanged state asks once and a changed one asks again. The development route
 also carries the id of the latest stage report (`none` when there is none) - the same report
 `--owner-input` returns as its cutoff, of any stage, `HELD` included: the runtime keeps one job per key,
 so without it a review or verification handing a head back to implementation on unchanged CI and
@@ -47,7 +47,7 @@ already covers is skipped.
 | 8 | owner QA feedback (owner input or a QA ticket) newer than the last stage report, in `humanReview`/`mergeQueue` | `verify` | `feedback:<head>:…` |
 | 8a | in `humanReview`/`mergeQueue`, profile `pr_success_factors` declares `labels.approved` and it is not fresh: the label missing, or the newest `## Product review (change)` report not an `APPROVE` naming this head and body | `product-review` | `product-review:<head>:<body digest>:<owner input>` |
 | 8b | in `humanReview`/`mergeQueue`, not a draft, profile `pr_success_factors` declares `labels.uxApproved` and it is not fresh: the label missing, or the newest `## UX review` report not an `APPROVE` naming this head | `verify` | `ux:<head>:qa-<state>:<owner input>` |
-| 9 | `accepted`, in `humanReview`/`mergeQueue` | `merge` | `merge:<head>:…` |
+| 9 | `accepted`, or `skipped` fresh at the head after this pass's Skipped review, in `humanReview`/`mergeQueue` | `merge` | `merge:<head>:…` |
 | 10 | `queue` | `plan` | `plan:<head>:<owner input>` |
 | 10a | `planReview` (a job covering it is skipped above, so the plan review chain stopped) | `plan`, `reason: review` | `plan-review-lost:<head>:<owner input>:<latest stage report id>` |
 | 11 | `development`; skip while CI runs after a `CLEAN` review of this head with no newer owner input and no unresolved thread, and while `ai:manual` or `ai:failed` stands with no owner input after its `## Outcome` report (waiting for the owner) | `implement` | `implement:<head>:<ci>:<owner input>:<latest stage report id>` |
@@ -166,6 +166,41 @@ Reuse a matching archive or pending maintenance PR. Refuse a different item at t
 a source changed since delivery. Serialize by key and recheck before writing. Follow the project's
 branch policy for this separate change. Never push to the reviewed branch or reopen the delivery.
 If the write fails, report the merge SHA and pending archive separately. Retry only maintenance.
+
+## Skipped review
+
+With `labels.skipped` set, the project's discovery owns that label and the skip rule behind it, which
+the project records in its own configuration: which pull requests may merge without the owner's
+review - by the queue source of their item, the paths and size of their diff, their labels, their
+deployment notes. The rule is deterministic: the same pull request at the same head always gets the
+same answer, and no agent judges it. The review reads every open pull request that carries the label
+or is in `humanReview` or `mergeQueue`, before routing; one a queued or running job covers is left as
+it stands. Only the runtime's call (no argument) writes; `--standalone` and `--request` evaluate the
+same rule and gates, write nothing, and route no `merge` on a label this pass would remove.
+
+- **Markers** count only in a comment by an `allowedAuthors` account that carries the note marker:
+  `<!-- operator:skipped <head> -->` and `<!-- operator:unskipped <head> -->` from discovery's notes,
+  and `<!-- operator:merge-refused <head> -->` from `operator-merge`'s refusal of a merge on the label.
+- **The gates** hold when the pull request is in `humanReview` or `mergeQueue`, not a draft, carries
+  `ai:completed` and every declared factor fresh at the head, CI decided green, no unresolved thread,
+  no standing change request and no `merge-refused` marker naming the head, no `accepted`, `onhold`,
+  `processing`, `rejected`, `cancelled`, `revalidate` or `question` label and no `sendBack` label,
+  and routing rows 1-8b ask for nothing: without the label, the pull request would wait for the owner
+  (row 14).
+- **Fresh** means the label stands and the newest `skipped` or `unskipped` marker is a `skipped` one
+  naming the current head.
+- **Write** when the rule admits the pull request, the gates hold and the label is absent: re-read the
+  live head first and write nothing if it moved; add the label, then post one note naming the head and
+  each rule check that passed, ending with `<!-- operator:skipped <head> -->` and the note marker. The
+  merge follows on a later pass (row 9); a write that stopped between the two leaves a label that is not
+  fresh, which the next pass removes and writes again.
+- **The owner's removal stands**: a label absent while the newest `skipped` or `unskipped` marker is a
+  `skipped` one naming the current head was taken off by the owner, or by a hand-over, so discovery
+  never writes it again at that head.
+- **Remove** when the label stands but is not fresh, or the rule or a gate stops holding - in any
+  milestone, so a pull request sent back or returned to draft loses it: one note naming what stopped
+  holding, ending with `<!-- operator:unskipped <head> -->` and the note marker, then the edit.
+- A failed read of anything the rule needs writes nothing and removes nothing; the pass reports it.
 
 ## Send-back order
 

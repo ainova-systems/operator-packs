@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `operator-release`, the scheduled release: a `cron` trigger in a workflow of its own starts it in a slot of its own (`runtime-manifest.md` > Scheduled release), and with the new profile key `scheduled_release: on` - the owner's standing authorization - it publishes the release the default branch already prepared, through the new delegated step `release_skill` (default `git-create-release`), once CI is green there. Nothing pending ends `noop`; a manual step a merged pull request declared and no note marked `<!-- operator:release-step-done -->` closes is asked of the owner first, on subject `release`.
+- `owner:skipped` (`operator_config` `labels.skipped`, optional), the owner's standing decision to merge a pull request without their review: the project records a deterministic skip rule, its discovery writes the label on a pull request in Human Review or Merge Queue that the rule admits once `ai:completed`, every declared factor, green CI and no open question all hold at the head, and removes it when one stops holding (`discovery-contract.md` > Skipped review). `operator-merge` takes a label applied after the head commit like `owner:accepted`; it still refuses a manual step, an open question or an unmet business gate.
+
+**Updating:** opt-in. Create the label in the repository, name it in `labels.skipped`, and make the project's discovery apply its own rule as `discovery-contract.md` > Skipped review states. Unset, every merge waits for `owner:accepted` as before.
 
 ## [0.29.0] - 2026-12-19
 

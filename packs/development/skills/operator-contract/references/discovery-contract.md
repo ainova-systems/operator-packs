@@ -47,7 +47,7 @@ already covers is skipped.
 | 8 | owner QA feedback (owner input or a QA ticket) newer than the last stage report, in `humanReview`/`mergeQueue` | `verify` | `feedback:<head>:…` |
 | 8a | in `humanReview`/`mergeQueue`, profile `pr_success_factors` declares `labels.approved` and it is not fresh: the label missing, or the newest `## Product review (change)` report not an `APPROVE` naming this head and body | `product-review` | `product-review:<head>:<body digest>:<owner input>` |
 | 8b | in `humanReview`/`mergeQueue`, not a draft, profile `pr_success_factors` declares `labels.uxApproved` and it is not fresh: the label missing, or the newest `## UX review` report not an `APPROVE` naming this head | `verify` | `ux:<head>:qa-<state>:<owner input>` |
-| 9 | `accepted`, in `humanReview`/`mergeQueue` | `merge` | `merge:<head>:…` |
+| 9 | `accepted`, or a fresh `skipped` (Skipped review), in `humanReview`/`mergeQueue` | `merge` | `merge:<head>:…` |
 | 10 | `queue` | `plan` | `plan:<head>:<owner input>` |
 | 10a | `planReview` (a job covering it is skipped above, so the plan review chain stopped) | `plan`, `reason: review` | `plan-review-lost:<head>:<owner input>:<latest stage report id>` |
 | 11 | `development`; skip while CI runs after a `CLEAN` review of this head with no newer owner input and no unresolved thread, and while `ai:manual` or `ai:failed` stands with no owner input after its `## Outcome` report (waiting for the owner) | `implement` | `implement:<head>:<ci>:<owner input>:<latest stage report id>` |
@@ -166,6 +166,26 @@ Reuse a matching archive or pending maintenance PR. Refuse a different item at t
 a source changed since delivery. Serialize by key and recheck before writing. Follow the project's
 branch policy for this separate change. Never push to the reviewed branch or reopen the delivery.
 If the write fails, report the merge SHA and pending archive separately. Retry only maintenance.
+
+## Skipped review
+
+With `labels.skipped` set, the project's discovery owns the label and the rule behind it, which the
+project records in its own configuration: which pull requests may merge without the owner's review -
+by the queue source of their item, the paths and size of their diff, their labels, their deployment
+notes. The rule is deterministic: the same pull request at the same head always gets the same answer,
+and no agent judges it. On every pass, for each pull request in `humanReview` or `mergeQueue`:
+
+- **Write** the label when the rule admits the pull request and every gate holds at its head:
+  `ai:completed`, every declared factor fresh, CI green, no open question or `question` label, no
+  `onhold`, `rejected`, `cancelled` or `revalidate`, and the steps the routing table sends first
+  (rows 1-8b) owe nothing. Post one note naming the head and each rule check that passed, ending with
+  the note marker, then write the label; the merge follows on a later pass, as for `accepted` (row 9).
+- **Remove** the label when it was applied before the head commit landed, or when the rule or any gate
+  stops holding at the head, with one note naming what stopped holding.
+- A failed read of anything the rule needs writes nothing and removes nothing.
+
+The label stands for the review only: `operator-merge` still refuses a manual step, an open question
+or an unmet business gate, as it does for `accepted`.
 
 ## Send-back order
 

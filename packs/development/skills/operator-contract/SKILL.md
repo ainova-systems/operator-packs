@@ -244,6 +244,7 @@ with its default title; read the configured title for the role before comparing 
 | Label | Means | Taken by |
 |---|---|---|
 | `owner:accepted` | merge this head | `operator-merge` |
+| `owner:skipped` (`labels.skipped`, optional) | merge this head without the owner's review: the project's skip rule admitted it | `operator-merge` |
 | `owner:onhold` | pause; every operation ends `noop` while it stands | nobody |
 | `owner:revalidate` | verify again, even on an unchanged head | `operator-verify` |
 | `owner:rejected` | close this attempt; the item stays in the queue with the reason | `operator-intake` |
@@ -253,7 +254,16 @@ with its default title; read the configured title for the role before comparing 
 An `owner:*` label states the owner's decision. The owner sets or removes it, or an agent does on the
 owner's instruction or by a rule this contract documents - the `question` label (*Asking the owner*),
 and the removal of an admission label a newer verdict voided (*Issue gate*); an agent never sets one on
-its own judgement. `owner:accepted` is for a pull request only and means "merge this head"; on an issue
+its own judgement.
+
+`owner:skipped` is the owner's decision taken in advance: the project records a skip rule - which
+pull requests may merge without the owner's review - and its discovery alone writes the label, on a
+pull request in `humanReview` or `mergeQueue` that the rule admits while `ai:completed`, every
+declared factor fresh at the head, green CI and no open question all hold, and removes it as soon as
+one of them stops holding (`references/discovery-contract.md` > Skipped review). It counts only while
+it was applied after the head commit landed. It accepts the review and nothing more: a manual step, an
+open question or a business gate still refuses the merge. The owner takes the decision back by
+removing it or adding `owner:onhold`; `owner:accepted` on the same head needs no rule. `owner:accepted` is for a pull request only and means "merge this head"; on an issue
 it means nothing, and only `labels.admitted` admits one. Cancellation outranks rejection. A run whose owner label disappears mid-run re-reads and follows
 the label that stands.
 

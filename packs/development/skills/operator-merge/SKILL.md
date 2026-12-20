@@ -1,6 +1,6 @@
 ---
 name: operator-merge
-description: "Merge one owner-accepted pull request only while its checks, factors and business gates still hold on the accepted head. Runs as the runtime's merge operation, or by hand."
+description: "Merge one owner-accepted pull request, or one whose review the project's skip rule waived, only while its checks, factors and business gates still hold on the accepted head. Runs as the runtime's merge operation, or by hand."
 argument-hint: "[PR number when run by hand; the runtime passes $OPERATOR_INPUT]"
 ---
 
@@ -11,14 +11,15 @@ Merge applies the owner's acceptance to one verified head; it is the `merge` ope
 
 | Contract | |
 |---|---|
-| Trigger | `owner:accepted` on a `humanReview` or `mergeQueue` PR |
+| Trigger | `owner:accepted`, or a fresh `owner:skipped` (`operator_config` `labels.skipped`), on a `humanReview` or `mergeQueue` PR |
 | Work | validate the acceptance and the live evidence; profile `merge_skill` (default `git-merge-pr`); profile `sync_base_skill` (default `git-to-base`) |
 | Evidence | confirmed merge commit SHA and PR URL |
 | Next | merged → `done` with `endSubjects: ["pr-<n>"]`; stale or blocked → one marked refusal comment, `noop` |
 
 ## Steps
 
-1. **Re-check the PR.** Require OPEN, `humanReview` or `mergeQueue`, and `owner:accepted`; one that
+1. **Re-check the PR.** Require OPEN, `humanReview` or `mergeQueue`, and `owner:accepted` - or, with `labels.skipped`
+   set, `owner:skipped` applied after the head commit landed (`operator-contract` > Owner labels); one that
    already reads merged or closed ends `noop` with `endSubjects: ["pr-<n>"]` (`operator-contract` > The result). A moved
    `input.head`, changed milestone, `owner:onhold`, or another run's `ai:processing` (a HELD report, `operator-contract`) ends `noop`.
    Rejection, cancellation, a requested revalidation or a send-back label (`operator_config`
@@ -29,7 +30,7 @@ Merge applies the owner's acceptance to one verified head; it is the `merge` ope
    profile `commit_skill`: the merge takes only the accepted head. Read the live body and files (profile `forge_cli pr view <n>` and `pr files <n>`), every
    stage report, owner comment and review (`forge_cli notes <n>`), and every unresolved thread
    (`forge_cli threads <n> --unresolved`).
-3. **Validate the evidence.** Require `ai:completed`, the acceptance label, and every factor profile
+3. **Validate the evidence.** Require `ai:completed`, the acceptance or skip label, and every factor profile
    `pr_success_factors` declares fresh (`operator-contract` > `references/pr-state.md`: verification's steps digest, review's body
    digest and any QA invalidation included). Every
    required check green on this head, no unresolved thread, no outstanding change request, and
@@ -40,14 +41,16 @@ Merge applies the owner's acceptance to one verified head; it is the `merge` ope
    stale or pending evidence cannot pass. A token that cannot
    read a check never leads to a new login or a bypass.
 4. **Validate the business gates** profile `merge_gates` names, against the diff, the plan and the
-   deployment notes, with their stated owner-acceptance exceptions; `owner:accepted` alone does not
-   accept a listed manual step. Confirm no newer owner input awaits triage. Where QA serves the PR,
+   deployment notes, with their stated owner-acceptance exceptions; neither `owner:accepted` nor
+   `owner:skipped` accepts a listed manual step, and `owner:skipped` accepts no owner-acceptance
+   exception either. Confirm no newer owner input awaits triage. Where QA serves the PR,
    read its tickets (profile `qa_feedback`): an open ticket created or changed after the last verification report,
    or a read that fails, refuses the merge. This is the last read before the merge.
 5. **Hand the PR to the merger.** No `ai:processing` claim: profile `merge_skill` requires `ai:completed`
    as the state, and the runtime runs one operation per PR at a time. Move `humanReview` to `mergeQueue`
    when needed, re-read acceptance, head, milestone and claims, then invoke profile `merge_skill`
-   with `owner:accepted` as the owner's standing authorization. Record its confirmed merge SHA;
+   with the label that stands - `owner:accepted`, or `owner:skipped` and the skip rule it applied - as
+   the owner's standing authorization. Record its confirmed merge SHA;
    a command that exited zero is not a confirmation. Profile `merge_skill` deletes the local branch, so the
    slot then returns with profile `sync_base_skill` unscoped; then delete the local
    `operator/leftover/*` branches the PR's notes name (`operator-contract`). Last, when
@@ -70,7 +73,7 @@ Merge applies the owner's acceptance to one verified head; it is the `merge` ope
 
 ## Run by hand
 
-`/operator-merge <n>` on an owner-accepted PR; outside the pipeline, profile `merge_skill` is the
+`/operator-merge <n>` on an owner-accepted or review-skipped PR; outside the pipeline, profile `merge_skill` is the
 owner's own merge.
 
 ## Verify

@@ -37,7 +37,7 @@ queue item in one session instead of phase by phase.
 | `operator-review` | `codeReview` (Code Review) | the runtime's review is posted: findings return it to Development, a clean review of a finished head sends it to Verification (runtime only) |
 | `operator-product-review` | `codeReview` (Code Review), or a later milestone discovery found unapproved | with profile `product_review_skill` set, the runtime's product review is posted: `APPROVE` writes `ai:approved` and the head goes on to Verification; `RETURN` sends it back to Development, In Queue or the owner. With `operator_config` `productReview.aspects` set, the report shows each aspect's verdict as a table, and `ai:approved` needs every configured aspect passed (runtime only) |
 | `operator-verify` | `verification` (Verification), or a later milestone discovery found without a fresh UX review | profile `verify_skill` passed, profile `ux_review_skill` approved when it is set, and profile `outcome_skill` wrote `ai:completed` |
-| - (the owner) | `humanReview` (Human Review) | feedback returns it to Verification; `owner:accepted` sends it to merge |
+| - (the owner) | `humanReview` (Human Review) | feedback returns it to Verification; `owner:accepted` sends it to merge, as does `owner:skipped`, which discovery writes when the project's skip rule waives the owner's review |
 | `operator-merge` | `mergeQueue` (Merge Queue) | merged |
 
 `operator-judge-plan` and `operator-judge-issue` are the pack's read-only judges for the plan review
@@ -192,6 +192,6 @@ Queue items waiting on an owner decision are settled by the separate clarificati
   `## Outcome - MANUAL` report; a comment after it sends it back to implementation with a new budget
   (profile `max_pr_rounds`).
 - **Tests on QA** in Human Review; a comment or a QA ticket sends the PR back.
-- **Steers with labels**: `owner:accepted`, `owner:onhold`, `owner:revalidate`, `owner:rejected`,
+- **Steers with labels**: `owner:accepted`, `owner:skipped` (written by the project's skip rule), `owner:onhold`, `owner:revalidate`, `owner:rejected`,
   `owner:cancelled` (`operator-contract` > Owner labels); `owner:question` marks a pull request
   that waits on an owner's answer (`operator-contract` > Asking the owner).

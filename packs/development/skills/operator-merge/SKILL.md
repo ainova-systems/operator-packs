@@ -72,7 +72,9 @@ Merge applies the owner's acceptance to one verified head; it is the `merge` ope
 6. **Report a refusal.** Stale evidence or an unmet gate → one comment naming exactly what is stale
    and which stage must refresh it, ending with the note marker, then `noop`. A refusal of a merge on
    `owner:skipped` also carries `<!-- operator:merge-refused <input.head> -->`, so discovery takes the
-   label off and the pull request waits for the owner's accept at that head. Reuse an identical
+   label off and the pull request waits for the owner's accept at that head - for any refusal, a
+   passing one included, since the skip rule never decides twice for one head; a standing refusal
+   without that marker is not reused there. Reuse an identical
    standing refusal instead of repeating it. A command or cleanup failure is `failed` with its
    error, never a stale-evidence verdict.
 

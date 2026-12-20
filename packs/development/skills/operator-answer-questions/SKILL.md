@@ -22,8 +22,9 @@ while the person answers; whatever arrives after the run ends waits for the next
    reported with its error, and the run ends there.
 
    A question asked without a pull request is not on the forge, so the scan cannot see it: where
-   `operator` is installed, `operator waits` lists it. Add each open wait whose subject is not
-   `pr-<n>` to `waiting`, its text the wait's message; its answer goes back with
+   `operator` is installed, `operator waits --json` lists it. Add each open wait whose subject is not
+   `pr-<n>` to `waiting`; its text is not in the wait but in the result of the run that asked,
+   `outcome.message` in `operator job <the wait's jobId>`. Its answer goes back with
    `operator trigger <workflow> answer --subject <subject> --key <key> --input '{"answer": "<text>"}'`
    instead of a comment.
 

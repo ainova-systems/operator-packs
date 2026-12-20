@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `operator-release`, the scheduled release: a `cron` trigger in a workflow of its own starts it in a slot of its own (`runtime-manifest.md` > Scheduled release), and with the new profile key `scheduled_release: on` - the owner's standing authorization - it publishes the release the default branch already prepared, through the new delegated step `release_skill` (default `git-create-release`), once CI is green there. Nothing pending ends `noop`; a manual step a merged pull request declared and no note marked `<!-- operator:release-step-done -->` closes is asked of the owner first, on subject `release`.
+
 ## [0.29.0] - 2026-12-19
 
 The runtime learns when a pull request's work is over, so its tabs close and its waits end.

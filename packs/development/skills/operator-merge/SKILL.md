@@ -19,7 +19,8 @@ Merge applies the owner's acceptance to one verified head; it is the `merge` ope
 ## Steps
 
 1. **Re-check the PR.** Require OPEN, `humanReview` or `mergeQueue`, and `owner:accepted` - or, with `labels.skipped`
-   set, `owner:skipped` applied after the head commit landed (`operator-contract` > Owner labels); one that
+   set, `owner:skipped` fresh at `input.head`: the newest skip marker on the pull request is
+   `<!-- operator:skipped <input.head> -->` (`discovery-contract.md` > Skipped review); one that
    already reads merged or closed ends `noop` with `endSubjects: ["pr-<n>"]` (`operator-contract` > The result). A moved
    `input.head`, changed milestone, `owner:onhold`, or another run's `ai:processing` (a HELD report, `operator-contract`) ends `noop`.
    Rejection, cancellation, a requested revalidation or a send-back label (`operator_config`
@@ -45,7 +46,9 @@ Merge applies the owner's acceptance to one verified head; it is the `merge` ope
    `owner:skipped` accepts a listed manual step, and `owner:skipped` accepts no owner-acceptance
    exception either. Confirm no newer owner input awaits triage. Where QA serves the PR,
    read its tickets (profile `qa_feedback`): an open ticket created or changed after the last verification report,
-   or a read that fails, refuses the merge. This is the last read before the merge.
+   or a read that fails, refuses the merge. A merge on `owner:skipped` also runs profile
+   `operator_discover --request <n>`, which evaluates the project's skip rule and writes nothing, and
+   refuses unless it still asks for `merge` at `input.head`. This is the last read before the merge.
 5. **Hand the PR to the merger.** No `ai:processing` claim: profile `merge_skill` requires `ai:completed`
    as the state, and the runtime runs one operation per PR at a time. Move `humanReview` to `mergeQueue`
    when needed, re-read acceptance, head, milestone and claims, then invoke profile `merge_skill`
@@ -89,6 +92,6 @@ owner's own merge.
 
 ## Constraints
 
-- Never write `owner:*`, use `--admin`, relax protection, force-push or delete a remote branch.
+- Never write `owner:*` (the skip label is discovery's), use `--admin`, relax protection, force-push or delete a remote branch.
 - No new review, implementation or thread fixes here. The acceptance authorizes this merge only;
   releases are a separate flow.

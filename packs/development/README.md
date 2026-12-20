@@ -117,7 +117,7 @@ sequenceDiagram
     Owner->>GH: QA
     alt a comment or a QA ticket
         D-->>RT: verify (feedback)
-    else owner:accepted
+    else owner:accepted, or owner:skipped from the skip rule
         RT->>C: operator-merge (gates, merge_skill, sync_base_skill)
     end
 ```

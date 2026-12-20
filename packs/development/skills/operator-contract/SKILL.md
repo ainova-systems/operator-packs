@@ -43,7 +43,7 @@ only through profile `forge_cli`.
 | `verify_skill` | `git-verify-pr` | the pull request at one head and its declared steps | one `## Verification - <VERDICT>` report naming the head and the steps digest; `ai:verified` | execute every declared step against the running change; write the label only on `PASS` |
 | `threads_skill` | the Threads procedure of `git-complete-pr` | the unresolved review threads | one reply per thread, ending with the note marker; no label | answer each thread with its outcome (fixed: the commit; declined: the rule; deferred: the follow-up) and resolve it |
 | `outcome_skill` | `git-complete-pr` | the pull request and the outcome the phase reached | `ai:completed`, `ai:manual` or `ai:failed`, removing `ai:processing` in the same edit; a `## Outcome - MANUAL` / `## Outcome - FAILED` report with its `head:` line for the last two | write exactly one terminal label |
-| `merge_skill` | `git-merge-pr` | an accept-ready pull request | the merge; no label | refuse unless every required check is green on it, no review thread is unresolved, the pull request is mergeable, the state label is `ai:completed` (or there is no `ai:*` label) and every declared factor is fresh at head; then merge by profile `merge_method`, confirm the pull request reads merged and report the merge commit |
+| `merge_skill` | `git-merge-pr` | an accept-ready pull request, with the owner's accept - `owner:accepted`, or a fresh `owner:skipped`, which a project setting `labels.skipped` makes its merge skill take as that accept | the merge; no label | refuse unless every required check is green on it, no review thread is unresolved, the pull request is mergeable, the state label is `ai:completed` (or there is no `ai:*` label) and every declared factor is fresh at head; then merge by profile `merge_method`, confirm the pull request reads merged and report the merge commit |
 | `release_skill` | `git-create-release` steps 7-9: `scripts/release.mjs` on the given commit, then the release pipeline watched | a prepared version, the commit that carries it, the default branch | the tag and the release object; no commit | tag exactly that commit with the project's tag format, publish the release with the project's artifact and notes, wait for the release pipeline and report the release URL; never derive a version, write a changelog or land a commit |
 | `sync_base_skill` | `git-to-base` | the slot, optionally one branch | nothing on the PR | return the slot to the integration branch, fast-forward it, and remove only local branches whose pull request merged (or the named closed one) |
 | `product_review_skill` | `none`: no product review (*Product review*) | the pull request's request, plan and diff at one head, and its body | nothing itself: one `## Product review (change) - <VERDICT>` report, `head: <sha> - body: <digest>`, and the route of a `RETURN`, with a verdict per aspect `operator_config` `productReview.aspects` names when it is set, which `operator-product-review` posts; `ai:approved` | judge read-only whether the change is the right product for its users: `APPROVE`, or `RETURN` only when a blocker or concern stands with its evidence, naming where it goes back - `development`, `plan`, or `owner` with the one question to ask |
@@ -238,7 +238,7 @@ sends it to the operation named there, which returns it to `development`.
 
 What may be a label at all, and which family it belongs to, is `references/pr-state.md` > Label families.
 Every `owner:*` and `ai:processing` name in these skills stands for its role in `operator_config`
-`labels` - `accepted`, `onhold`, `revalidate`, `rejected`, `cancelled`, `processing` - and is shown
+`labels` - `accepted`, `skipped`, `onhold`, `revalidate`, `rejected`, `cancelled`, `processing` - and is shown
 with its default title; read the configured title for the role before comparing or writing one.
 
 | Label | Means | Taken by |
@@ -253,19 +253,19 @@ with its default title; read the configured title for the role before comparing 
 
 An `owner:*` label states the owner's decision. The owner sets or removes it, or an agent does on the
 owner's instruction or by a rule this contract documents - the `question` label (*Asking the owner*),
-and the removal of an admission label a newer verdict voided (*Issue gate*); an agent never sets one on
-its own judgement.
+the removal of an admission label a newer verdict voided (*Issue gate*), and the skip label the
+project's discovery writes and removes (`references/discovery-contract.md` > Skipped review); an agent
+never sets one on its own judgement. `owner:accepted` is for a pull request only and means "merge this
+head"; on an issue it means nothing, and only `labels.admitted` admits one. Cancellation outranks
+rejection. A run whose owner label disappears mid-run re-reads and follows the label that stands.
 
-`owner:skipped` is the owner's decision taken in advance: the project records a skip rule - which
-pull requests may merge without the owner's review - and its discovery alone writes the label, on a
-pull request in `humanReview` or `mergeQueue` that the rule admits while `ai:completed`, every
-declared factor fresh at the head, green CI and no open question all hold, and removes it as soon as
-one of them stops holding (`references/discovery-contract.md` > Skipped review). It counts only while
-it was applied after the head commit landed. It accepts the review and nothing more: a manual step, an
-open question or a business gate still refuses the merge. The owner takes the decision back by
-removing it or adding `owner:onhold`; `owner:accepted` on the same head needs no rule. `owner:accepted` is for a pull request only and means "merge this head"; on an issue
-it means nothing, and only `labels.admitted` admits one. Cancellation outranks rejection. A run whose owner label disappears mid-run re-reads and follows
-the label that stands.
+`owner:skipped` is the owner's decision taken in advance: the project records a deterministic skip
+rule - which pull requests may merge without the owner's review - and its discovery alone writes and
+removes the label, under the gates and freshness `references/discovery-contract.md` > Skipped review
+states. It stands for the owner's review and nothing more: a manual step, an open question or a
+business gate still refuses the merge. The owner takes the decision back by removing the label -
+discovery then never writes it again at that head - or by adding `owner:onhold`; `owner:accepted` on
+the same head needs no rule.
 
 ## Asking the owner
 
@@ -313,7 +313,9 @@ input starts the phase operation again.
 - Every other comment a skill posts ends with `<!-- operator:note -->`, a reply in a review thread
   or a comment on an issue included: its review has no body of its own, so discovery reads the thread comment. A passing
   verification's note also carries `<!-- operator:verified <digest> -->` (`operator-verify`), and a
-  passing review's `<!-- operator:reviewed <digest> -->` (`operator-review`). An adoption's note carries
+  passing review's `<!-- operator:reviewed <digest> -->` (`operator-review`). Discovery's note writing the
+  skip label carries `<!-- operator:skipped <head> -->`, and its note removing it
+  `<!-- operator:unskipped <head> -->` (`references/discovery-contract.md` > Skipped review). An adoption's note carries
   `<!-- operator:slot <slot> -->` (*The slot stays with its pull request*).
 - A note recording that a merged pull request's manual release step was applied carries
   `<!-- operator:release-step-done -->` (`operator-release` step 5).

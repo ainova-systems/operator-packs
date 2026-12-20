@@ -118,8 +118,8 @@ the `operator-contract` skill first: input, result, claim and markers follow it.
      closes a pull request whose head branch is renamed. A retry finds that comment and posts none.
    - Then one claim edit makes it an ordinary queue pull request: `forge_cli pr edit <n> --claim
      --milestone "<queue title>" --remove-label <hand-off label>`, also removing any terminal state
-     label an earlier run left and `labels.accepted` (the owner handed it back, so no acceptance
-     stands); held (exit 3) is the contract's HELD report. From here a failure leaves a claimed queue
+     label an earlier run left, `labels.accepted` and `labels.skipped` (the owner handed it back, so no
+     acceptance stands); held (exit 3) is the contract's HELD report. From here a failure leaves a claimed queue
      pull request that stale-claim recovery takes over.
    - Fetch and check out the branch in the slot, tracking its remote, and require HEAD to equal the
      pull request's head.

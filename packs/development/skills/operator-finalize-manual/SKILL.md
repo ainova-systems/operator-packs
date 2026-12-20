@@ -54,8 +54,8 @@ the merge on the owner's accept all run in that slot. The session ends at the ha
    request's latest slot comment does, post one comment (`forge_cli comment`) saying the owner started
    it by hand in `<slot>`, whose last lines are `<!-- operator:slot <slot> -->` and the note marker.
    Re-read the pull request, claim it under the contract, then one edit sets the queue milestone and
-   removes `ai:processing`, also removing a terminal state label an earlier run left and
-   `labels.accepted`: an acceptance given before the hand-over is not one for the runtime's work. When
+   removes `ai:processing`, also removing a terminal state label an earlier run left,
+   `labels.accepted` and `labels.skipped`: an acceptance given before the hand-over is not one for the runtime's work. When
    `readyLimit` is set and the pull request is ready, `forge_cli pr draft <n>`: QA capacity comes only
    from `operator-verify`'s admission.
 5. **Report and stop.** Name the pull request and the slot, say that the runtime plans it next and

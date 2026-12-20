@@ -43,6 +43,10 @@ queue item in one session instead of phase by phase.
 `operator-judge-plan` and `operator-judge-issue` are the pack's read-only judges for the plan review
 and the issue gate's assessment; a project may name its own.
 
+`operator-release` is the scheduled release, outside the milestones: a timer starts it, and with
+profile `scheduled_release: on` it publishes the release the default branch already prepared once CI
+is green and no manual step of the merged pull requests stands open; an open step is asked first.
+
 `operator-answer-questions` is the person's side: run by hand, it goes through every open question
 and stopped run the pipeline waits on, one at a time, posts each answer on its pull request where
 discovery reads it, and lists the pull requests waiting for the accept.

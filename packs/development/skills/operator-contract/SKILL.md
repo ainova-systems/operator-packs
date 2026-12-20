@@ -66,8 +66,8 @@ The prompt names the input file and the result path; the same paths are in `$OPE
 - `run` — `id`, `jobId`, `workflow`, `operation`, `attempt`;
 - `member` — the slot the run works in: the pull request's slot (*The slot stays with its pull request*), or a free one
   for intake and clarification (absent when run by hand: the checkout's own name gives it);
-- `subject` — `pr-<n>`, `queue` for intake, `clarify-queue` for selecting an item to clarify, or
-  `issue-<n>` for the issue gate's operations (*Issue gate*);
+- `subject` — `pr-<n>`, `queue` for intake, `clarify-queue` for selecting an item to clarify,
+  `issue-<n>` for the issue gate's operations (*Issue gate*), or `release` for `operator-release`;
 - `input` — pointers only: `pr`, `head`, `ci`, `milestone`; a review gets `checkout` (the slot it
   judges), `body` (a file holding the PR body) and `final` (not for the product review), and its
   verdict also `output` (the findings file);
@@ -124,7 +124,7 @@ End by writing exactly one JSON file at the result path:
   the merge, `operator-intake` and `operator-clarify` after closing an attempt, and `operator-clarify`
   after merging its pull request. A run that finds its pull request already merged or closed ends
   `noop` naming it the same way. No run names `queue`, `clarify-queue`, an `issue-<n>` or the subject
-  of a pull request that is still open. Work ended outside the pipeline - a merge or a close by hand -
+  of a pull request that is still open, nor `release`. Work ended outside the pipeline - a merge or a close by hand -
   is discovery's to name (`references/discovery-contract.md` > Ended work).
 - **The run that opens a pull request hands it the slot.** An intake under `queue`, or a
   clarification select under `clarify-queue`, that opened or adopted pull request `<n>` in its slot
@@ -296,6 +296,8 @@ input starts the phase operation again.
   verification's note also carries `<!-- operator:verified <digest> -->` (`operator-verify`), and a
   passing review's `<!-- operator:reviewed <digest> -->` (`operator-review`). An adoption's note carries
   `<!-- operator:slot <slot> -->` (*The slot stays with its pull request*).
+- A note recording that a merged pull request's manual release step was applied carries
+  `<!-- operator:release-step-done -->` (`operator-release` step 5).
 
 ## Judging stages
 
@@ -487,7 +489,7 @@ that skill (`/operator-plan <n>`).
 ## Scope / hand-off
 
 - The phase skills (`operator-intake`, `operator-plan`, `operator-plan-review`, `operator-implement`, `operator-review`,
-  `operator-product-review`, `operator-verify`, `operator-merge`, `operator-clarify`) load this
+  `operator-product-review`, `operator-verify`, `operator-merge`, `operator-release`, `operator-clarify`) load this
   contract first; the code
   host is reached only through profile `forge_cli` (on GitHub, this skill's `scripts/forge-github.mjs`).
 

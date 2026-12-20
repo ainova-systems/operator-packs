@@ -47,6 +47,7 @@ that operation to the account's default.
 | `verify` | `operator-verify` | claude | sonnet | high | it triages owner input and tickets and routes fixes; the judging is profile `verify_skill`'s and, when set, profile `ux_review_skill`'s, through profile `judge_runner`; a UX review adds the time of a crawl of the changed screens to the run |
 | `merge` | `operator-merge` | claude | sonnet | high | its guards are mechanical, but profile `merge_gates` are rules read against the diff, and it is the last gate before the merge |
 | `clarify` (clarification pack) | `operator-clarify` | claude | opus | high | it proposes resolutions and phrases questions the owner answers directly |
+| `release` | `operator-release` | claude | sonnet | high | its checks are mechanical, but reading the window's manual steps is the last gate before a publication nobody can withdraw |
 
 ## Retries
 
@@ -82,3 +83,13 @@ or close it (`operator-contract` > The result), but a pull request merged or clo
 by discovery alone, and without it that slot stays held for good. Then follow the runtime's adoption
 step: `operator status`, and `operator slot release` for each slot it shows held for unknown work
 that is free.
+
+## Scheduled release
+
+`operator-release` runs from a `cron` trigger in a workflow of its own, so the schedule reads the
+`timezone` the owner names without moving discovery's clock, on subject `release`, in a slot pool of
+its own: a release never waits for a delivery slot and never takes one. Its tab closes with its run
+(no `tabs: per-subject`): each scheduled run starts from the default branch. A minute missed while no
+daemon ran is not replayed, so a missed release waits for the next scheduled run, or the owner starts
+one (`operator enqueue release release --subject release --member <slot>`) or runs `git-create-release`. `notify` includes `done`, so the owner
+hears of every publication. Nothing runs unless profile `scheduled_release` reads `on`.

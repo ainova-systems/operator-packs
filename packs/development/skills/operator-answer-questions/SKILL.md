@@ -7,7 +7,8 @@ argument-hint: "[PR number to take only that pull request]"
 # Answer the pipeline's questions
 
 The pipeline never waits on the person in a terminal: a run asks on its pull request
-(`operator-contract` > Asking the owner), a stopped run leaves an `## Outcome - MANUAL` or
+(`operator-contract` > Asking the owner) - or, with no pull request to ask on, only through the
+runtime (*Without a pull request*: `operator-release`'s question on subject `release`) - a stopped run leaves an `## Outcome - MANUAL` or
 `## Outcome - FAILED` report, and discovery resumes the run once the person answers there. This
 skill is how the person answers several of them in one sitting, without opening each pull request.
 It runs only when the person starts it, and makes one pass over what waits, including what arrives
@@ -19,6 +20,12 @@ while the person answers; whatever arrives after the run ends waits for the next
    with `--pr <n>` when a number was given. It prints `waiting` (oldest first), `answered` (an
    answer already stands; the pipeline picks it up by itself), `ready` and `held`. A failed scan is
    reported with its error, and the run ends there.
+
+   A question asked without a pull request is not on the forge, so the scan cannot see it: where
+   `operator` is installed, `operator waits` lists it. Add each open wait whose subject is not
+   `pr-<n>` to `waiting`, its text the wait's message; its answer goes back with
+   `operator trigger <workflow> answer --subject <subject> --key <key> --input '{"answer": "<text>"}'`
+   instead of a comment.
 
 2. **Ask, one item at a time, oldest first.** For each `waiting` item:
 

@@ -44,6 +44,7 @@ only through profile `forge_cli`.
 | `threads_skill` | the Threads procedure of `git-complete-pr` | the unresolved review threads | one reply per thread, ending with the note marker; no label | answer each thread with its outcome (fixed: the commit; declined: the rule; deferred: the follow-up) and resolve it |
 | `outcome_skill` | `git-complete-pr` | the pull request and the outcome the phase reached | `ai:completed`, `ai:manual` or `ai:failed`, removing `ai:processing` in the same edit; a `## Outcome - MANUAL` / `## Outcome - FAILED` report with its `head:` line for the last two | write exactly one terminal label |
 | `merge_skill` | `git-merge-pr` | an accept-ready pull request | the merge; no label | refuse unless every required check is green on it, no review thread is unresolved, the pull request is mergeable, the state label is `ai:completed` (or there is no `ai:*` label) and every declared factor is fresh at head; then merge by profile `merge_method`, confirm the pull request reads merged and report the merge commit |
+| `release_skill` | `git-create-release` steps 7-9: `scripts/release.mjs` on the given commit, then the release pipeline watched | a prepared version, the commit that carries it, the default branch | the tag and the release object; no commit | tag exactly that commit with the project's tag format, publish the release with the project's artifact and notes, wait for the release pipeline and report the release URL; never derive a version, write a changelog or land a commit |
 | `sync_base_skill` | `git-to-base` | the slot, optionally one branch | nothing on the PR | return the slot to the integration branch, fast-forward it, and remove only local branches whose pull request merged (or the named closed one) |
 | `product_review_skill` | `none`: no product review (*Product review*) | the pull request's request, plan and diff at one head, and its body | nothing itself: one `## Product review (change) - <VERDICT>` report, `head: <sha> - body: <digest>`, and the route of a `RETURN`, with a verdict per aspect `operator_config` `productReview.aspects` names when it is set, which `operator-product-review` posts; `ai:approved` | judge read-only whether the change is the right product for its users: `APPROVE`, or `RETURN` only when a blocker or concern stands with its evidence, naming where it goes back - `development`, `plan`, or `owner` with the one question to ask |
 | `plan_review_skill` | `none`: no plan review (*Plan review*) | the pull request's request, criteria and plan at one head, and its body | nothing itself: one `## Plan review - <VERDICT>` report, `head: <sha> - body: <digest>`, and the findings, which `operator-plan-review` posts | judge read-only whether the plan delivers what was asked, consistently with the project's rules, decisions and precedent, as the smallest clean change: `APPROVE`; `REVISE` with findings the planner can fix; `OWNER` with the one question only the owner can answer |
@@ -277,6 +278,14 @@ the label that stands.
    before acting on it. The claim edit removes the `question` label (the owner may also remove it).
    A run that asks again sets it again. A reply is never a general permission: "yes" to a planning question does not
    merge.
+
+**Without a pull request.** A run whose subject has no pull request - `operator-release` on
+`release` - asks through the runtime alone: it ends `needs-input` with the whole question, its options
+and the one it recommends as `message`, and `"wait": { "on": "answer", "subject": "<subject>", "key":
+"<run.id>:<n>", "resume": "<this operation>", "input": { ... } }`. The runtime brings the question to
+the owner (its root session, `operator waits`); the answer comes back with
+`operator trigger <workflow> answer --subject <subject> --key <key> --input '{"answer": "<text>"}'`,
+and the resumed run reads `input.answer`. Nothing is posted on the forge.
 
 When intake itself cannot choose because every candidate needs the owner, it asks nowhere on a
 PR: it records each exact question with its queue item, the way profile `flow_queue` marks an item as

@@ -92,4 +92,6 @@ its own: a release never waits for a delivery slot and never takes one. Its tab 
 (no `tabs: per-subject`): each scheduled run starts from the default branch. A minute missed while no
 daemon ran is not replayed, so a missed release waits for the next scheduled run, or the owner starts
 one (`operator enqueue release release --subject release --member <slot>`) or runs `git-create-release`. `notify` includes `done`, so the owner
-hears of every publication. Nothing runs unless profile `scheduled_release` reads `on`.
+hears of every publication. Its question about an open step is answered with
+`operator trigger <workflow> answer --subject release --key <key> --input '{"answer": "..."}'`
+(`operator-contract` > Asking the owner > Without a pull request). Nothing runs unless profile `scheduled_release` reads `on`.

@@ -65,4 +65,7 @@ description: Project profile keys the operator packs' skills read, with their de
 - merge_method: squash               <!-- how merge_skill merges: squash | merge | rebase -->
 - flow_intake: auto                  <!-- the capture step operator-plan runs: auto = the project's intake skill, else the core pack's dev-deliver Phase A interview | <skill name> -->
 - flow_implement: auto               <!-- the implementation: auto = the project's own execution skill when one is installed, else one subagent working to the plan's slices | <skill name> -->
+- release_review: pr-section: Deployment notes   <!-- where merged pull requests declare steps no pipeline performs, as core defines it: pr-section: <heading> | none -->
+- manual_apply_globs: none           <!-- paths whose changes a person applies outside the pipeline, as core defines it -->
+- drift_check: none                  <!-- a read-only command reporting what is not applied in the live system, as core defines it -->
 - flow_queue: none                   <!-- where the project defines queue order, eligibility, grouping and retirement, including optional entry and key resolution, plan approval and post-merge archival; it places the issue source (operator_config issues) when the project has one -->

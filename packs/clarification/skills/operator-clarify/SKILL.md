@@ -40,10 +40,11 @@ factors: the owner's answers are its review, and the owner does not read it agai
    `clarify_branch_prefix`) from the freshly fetched integration branch with `git checkout --no-track -b`, verify HEAD equals it, then do
    step 4's planning before the first commit, so the pull request opens with substance. Push with
    `-u origin <branch>` and call profile `open_pr_skill` (default `git-open-pr`) as a draft with this skill's `assets/pr-template.md`
-   as the template, never the implementation one: a clarification PR declares no verification steps
-   or automated gates, only Task, Approach and Open questions, so a reader is into the problem in
-   seconds. Record the key, entry link and clarification purpose as discovery requires. Say in
-   Task which candidates were weighed and why this one. Claim the new PR, set the
+   as the template, in place of the repository's own template and never the
+   implementation one: a clarification PR declares no verification steps or automated gates, only
+   Why, Sources, Approach and Open questions, so the owner sees in seconds who waits, what is blocked
+   and why this item came first. Record the key, entry link and clarification purpose as discovery
+   requires; Why names the candidates weighed and why this one. Claim the new PR, set the
    clarification milestone, and go on with Clarify in this run; its result, whatever it is, adds
    `"slotSubject": "pr-<n>"` (`operator-contract` > The result).
 

@@ -1,8 +1,18 @@
-## Task
+## Why
 
-<!-- The queue item this settles, linked, and the problem in the business's words: what goes wrong
-or is missing today, for whom, and what waits behind the decision. Two to four sentences a reader
-who has never seen the item understands. -->
+<!-- Why this pull request reached the owner, for a reader who has never seen the item, one or
+two sentences per line. Who waits: who needs the item delivered, by role and organisation and never
+by a person's name, and what they cannot do today. What is blocked: the decision the item waits on
+and what stays undelivered until it is made. Why now: which candidates were weighed and why this one
+came first (`clarifyFirst`, priority, how many items wait on it). -->
+- **Who waits:**
+- **What is blocked:**
+- **Why now:**
+
+## Sources
+
+<!-- One line per record this settles, so the original opens in one click: the queue item and its
+entry link first, then the feature document and any tracker item behind it. -->
 
 ## Approach
 

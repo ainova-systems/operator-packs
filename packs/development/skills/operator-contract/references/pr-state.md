@@ -30,7 +30,10 @@ Exactly one at a time, written by the actor doing the work:
   outcome step), or a **handoff** - one edit that moves the pull request to the next milestone and
   removes `ai:processing`, the hand-off core's `git-workflow` lets a scenario pack declare; no state
   label plus milestone X means waiting for phase X.
-- A pull request carrying no `ai:*` label is human-driven, and every gate skips label checks for it.
+- A pull request carrying no state label is human-driven: every gate skips the state checks for it, and its declared
+  success factors are still required unless the owner waives them for one merge (core's `git-merge-pr --skip-factors`).
+  `operator-clarify`'s merge step passes the flag on the owner's standing decision that clarification pull requests
+  carry no success factors, because the owner's answers are their review.
 - A draft is marked ready only by `operator-verify`'s QA admission (`operator_config` `readyLimit`;
   without it intake opens pull requests ready). The runtime owns readiness, which is profile
   `draft_ready: owner` in core's terms, so no core skill run on these pull requests marks one ready.

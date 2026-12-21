@@ -10,7 +10,8 @@ Clarification turns a queue item that waits on an owner decision into one that i
 it is the `clarify` operation of `operator.yaml`, and runs only in the clarification slots
 (`operator_config` `clarifySlots`). Load the `operator-contract` skill first: input, result, claims,
 questions and markers follow it. The pull request changes documents only and carries no success
-factors: the owner's answers are its review, and the owner does not read it again before it merges.
+factors, by the owner's standing decision: the owner's answers are its review, and the owner does not
+read it again before it merges, which waives the factors (step 9).
 
 | Contract | |
 |---|---|
@@ -92,10 +93,13 @@ factors: the owner's answers are its review, and the owner does not read it agai
    rejection or cancellation. Every changed path matches profile `direct_lane`: anything else refuses the merge with one note. With `direct_lane` `none` no path matches, so the note asks the owner to set profile `direct_lane` (or merge the pull request themselves) and the run ends `noop`. Every required check green on this
    head (`operator-contract` > `references/forge-contract.md` > Workflow evidence, no skipped
    mandatory runs), no unresolved thread, no standing change request.
-9. **Merge.** Take no claim; the PR carries no `ai:*` label, so profile `merge_skill` (default `git-merge-pr`) judges it on checks,
-   threads and its guards. Check out the head, move it to `mergeQueue`, profile `forge_cli pr ready <n>`, then
-   invoke profile `merge_skill`: the owner's answers recorded in the READY report are the authorization, as
-   the owner set for clarification pull requests (or `owner:accepted`). Record its confirmed merge
+9. **Merge.** Take no claim: the PR carries no `ai:*` state label, so profile `merge_skill` (default `git-merge-pr`)
+   skips its state check and judges it on checks, threads and its guards. Check out the head, move it to `mergeQueue`,
+   profile `forge_cli pr ready <n>`, then invoke profile `merge_skill` with `--skip-factors`. The READY report (or
+   `owner:accepted`) is the accept. The waiver comes from the owner's standing decision that clarification pull
+   requests carry no success factors, because the owner's answers are their review, not from the accept: core's
+   merge skill requires every declared factor without a state label too, and refuses this pull request without the
+   flag. An older core ignores the flag. The merge report names the factors waived. Record its confirmed merge
    SHA and run profile `sync_base_skill`. Result `done` with `"endSubjects": ["pr-<n>"]` once the
    merge is confirmed (`operator-contract` > The result). Stale evidence → one note naming it, `noop`.
 

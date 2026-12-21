@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `operator-clarify` merges a clarification pull request under core 0.18.2 or later, which requires every declared success factor even without a state label: its merge step passes `--skip-factors` to profile `merge_skill`, on the owner's standing decision that these pull requests carry no factors. An older core ignores the flag.
+
 ## [0.30.0] - 2026-12-20
 
 A scheduled run publishes the prepared release, and a project can let a rule merge what needs no owner review.

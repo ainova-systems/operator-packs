@@ -21,8 +21,9 @@ clarification slot is free and queue admission is open, offers the top ones to `
 from the repository first, then asks the owner one question at a time in a draft documentation pull
 request, recording each answer in the documents. A settled item is ready; its `## Clarification - READY` report at the head is the authorization,
 so the PR goes to Merge Queue and the same operation merges it once CI decides, without another
-owner review, when every path it changes matches profile `direct_lane` (unset: the owner merges it). The PR body follows the skill's own short template (Why - who waits, what is blocked, why this item now - then Sources, Approach, Open questions). Clarification slots never take
-delivery work, and delivery slots never clarify.
+owner review, when every path it changes matches profile `direct_lane` (unset: the owner merges it). The PR body follows the skill's own short template (Why - who waits, what is blocked, why this item now - then Sources, Approach, Open questions). The owner answers those questions on the pull request itself, or several at once with the
+development pack's `operator-answer-questions`, which also collects every other run's open
+questions. Clarification slots never take delivery work, and delivery slots never clarify.
 
 The [repository queue contract](../development/skills/operator-contract/references/discovery-contract.md#repository-items)
 keeps a folder's answers with its requirements and plan. Merging clarification leaves the item active.

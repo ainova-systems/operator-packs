@@ -39,8 +39,8 @@ factors: the owner's answers are its review, and the owner does not read it agai
    candidate ends `noop`. Recover an existing reservation on retry. Create `<clarify_branch_prefix><slot>-clarify-<slug>` (profile
    `clarify_branch_prefix`) from the freshly fetched integration branch with `git checkout --no-track -b`, verify HEAD equals it, then do
    step 4's planning before the first commit, so the pull request opens with substance. Push with
-   `-u origin <branch>` and call profile `open_pr_skill` (default `git-open-pr`) as a draft with this skill's `assets/pr-template.md`
-   as the template, in place of the repository's own template and never the
+   `-u origin <branch>` and call profile `open_pr_skill` (default `git-open-pr`) as a draft, passing this skill's `assets/pr-template.md`
+   as `--template`, so it replaces the repository's own template and never the
    implementation one: a clarification PR declares no verification steps or automated gates, only
    Why, Sources, Approach and Open questions, so the owner sees in seconds who waits, what is blocked
    and why this item came first. Record the key, entry link and clarification purpose as discovery

@@ -32,7 +32,7 @@ while the person answers; whatever arrives after the run ends waits for the next
 
    a. Explain it first, in an ordinary message in the person's language, written for someone who has
       never heard of the task. These parts, in this order, each one to three short sentences:
-      - **The task**: what the thing is, what is wrong with it today, what the change is for.
+      - **The task**: what the thing is, what is wrong with it today with an example, what the change is for.
       - **Links**, as full URLs: always the item (`url`) and the question itself (`askUrl`) where it
         has them, then those profile `question_links` names. `auto` (default) adds the running
         environment that shows the change, unless profile `qa_status` is `none`, and the records the

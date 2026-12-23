@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Every question a run asks the owner now carries the same content: what the task is with an example of what goes wrong today, each option's cost and the recommended one - including a plan or product review's question to the owner and the release's question about open manual steps.
+
 ### Changed
 
 - `operator-answer-questions` asks every question in one form: first a short message for someone new to the task - the task, the links profile `question_links` names (new key; by default where the question stands, the running environment and the source record, whichever the project has), what is asked, what the run recommends, and whether the session agrees - then the question tool with only the choice. A question a run posts on its pull request opens with what the task is and names the recommended option; one asked without a pull request, and one `operator-clarify` asks, carry the same content.

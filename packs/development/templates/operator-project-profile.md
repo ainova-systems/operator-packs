@@ -15,7 +15,7 @@ description: Project profile keys the operator packs' skills read, with their de
 - operator_discover: none            <!-- the project's discovery command: --standalone names the next skill per PR, --request <n> the request for one PR, --steps-digest <n>, --body-digest <n>, --owner-input <n>, and its runtime pass; contract operator-contract > references/discovery-contract.md -->
 - forge_cli: none                    <!-- the forge contract command every code-host call goes through (operator-contract > references/forge-contract.md); on GitHub: OPERATOR_CONFIG=<operator_config> node <development pack>/skills/operator-contract/scripts/forge-github.mjs -->
 - qa_status: none                    <!-- how to read whether a QA deployment serves a head, and its address; none = no QA environment -->
-- question_links: auto                <!-- the links a question to the owner opens with: auto = where it was asked, the running environment and the source record, whichever this project has | <a list in words, e.g. the issue, the staging page> -->
+- question_links: auto               <!-- the links a question to the owner opens with, besides the item and the question itself, which it always links: auto = the running environment and the source record, whichever this project has | <a list in words, e.g. the issue, the staging page>, which replaces what auto adds -->
 - qa_feedback: none                  <!-- command listing QA tickets for a PR; none = no tickets -->
 - qa_feedback_status: none           <!-- command moving one QA ticket to in progress or completed with a note for its submitter; none = tickets stay as their submitter left them -->
 - merge_gates: none                  <!-- project rules that block a merge besides checks and factors -->

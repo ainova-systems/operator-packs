@@ -63,8 +63,9 @@ read it again before it merges, which waives the factors (step 9).
    writes it into the item and the feature document, and commits that. Keep the PR body's Approach
    and Open questions current with every commit (`Decided: <answer>` on an answered question), written
    back with profile `forge_cli pr edit <n> --body-file <file>`.
-5. **Ask what only the owner can decide, one question at a time.** Each question names its context
-   in a few lines, two to four options and the recommended one (contract, *Asking the owner*;
+5. **Ask what only the owner can decide, one question at a time.** Each question says what the
+   task is in one or two sentences, then the exact question, two to four options each with its cost,
+   and the recommended one with why (contract, *Asking the owner*;
    `resume: clarify`). A business change - a consumer dropped, a rule widened, a settled decision
    reversed - is always asked, never assumed. Owner input after the last report that is not an
    answer is applied the same way, and asked about only where it leaves something open.

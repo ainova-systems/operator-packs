@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A clarification pull request opens on why it reached the owner: its body starts with who waits for the item, what stays blocked until the decision, and why this item was picked first, then links the records it settles, in place of the former Task section; `operator-clarify` passes it to `git-open-pr` as `--template`, so it replaces the repository's own pull request template.
 
+## [0.30.1] - 2026-12-21
+
+A clarification pull request merges again under a current core.
+
+### Fixed
+
+- `operator-clarify` merges a clarification pull request under core 0.18.2 or later, which requires every declared success factor even without a state label: its merge step passes `--skip-factors` to profile `merge_skill`, on the owner's standing decision that these pull requests carry no factors. An older core ignores the flag.
+
+**Updating:** nothing to configure.
+
 ## [0.30.0] - 2026-12-20
 
 A scheduled run publishes the prepared release, and a project can let a rule merge what needs no owner review.

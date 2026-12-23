@@ -22,6 +22,6 @@ current as answers arrive. -->
 
 ## Open questions
 
-<!-- One entry per decision only the owner can make: the question in one line, two to four options,
-the recommendation and why. An answered question keeps its line with "Decided: <answer>". "None"
+<!-- One entry per decision only the owner can make: the question in one line, two to four options
+each with its cost, the recommendation and why. An answered question keeps its line with "Decided: <answer>". "None"
 once everything is settled. -->

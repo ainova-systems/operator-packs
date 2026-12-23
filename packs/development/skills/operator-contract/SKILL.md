@@ -269,8 +269,8 @@ the same head needs no rule.
 
 ## Asking the owner
 
-1. Post one PR comment: what the task is, in one or two sentences for a reader who has not seen it;
-   the exact question; the options, each with its cost; the one you recommend and why; and on its last line
+1. Post one PR comment: what the task is and what goes wrong today, with an example, in one to three
+   sentences for a reader who has not seen it; the exact question; the options, each with its cost; the one you recommend and why; and on its last line
    `<!-- operator:question <run.id>:<n> -->` (`n` counts the run's questions from 1), followed by the
    note marker. When `operator_config` sets `issues` and the pull request closes issues (`pr.closes`),
    post one line on each as well,
@@ -373,7 +373,8 @@ the steps below exists and every phase runs as before.
 - **The verdict.** The runtime runs profile `product_review_skill` read-only, in another engine than
   the one that wrote the change, and chains `product-review-verdict`: `operator-product-review`
   posts the report unchanged and routes the pull request. Its findings file holds `head`, `verdict`,
-  `route` (`none` for `APPROVE`; `development`, `plan` or `owner` for `RETURN`), `owner_question`,
+  `route` (`none` for `APPROVE`; `development`, `plan` or `owner` for `RETURN`), `owner_question` (the
+  question in the form *Asking the owner* step 1 lists, without its markers),
   `findings` and `report`, the complete comment.
   With `productReview.aspects` set they also carry `aspects`, `[{ name, verdict: pass|fail, note }]`:
   the reviewer reads the names from `operator_config` and gives each one a verdict, and the job's
@@ -449,7 +450,8 @@ Unset, none of the steps below exists and plan hands off to development as befor
   asked again through discovery's row 10a (`references/discovery-contract.md`).
 - **The verdict.** The runtime runs profile `plan_review_skill` read-only in the engine and agent
   `operator.yaml` names, and chains `plan-review-verdict`: `operator-plan-review` posts the report
-  unchanged. Its findings file holds `head`, `verdict`, `owner_question`, `findings` and `report`
+  unchanged. Its findings file holds `head`, `verdict`, `owner_question` (in the form *Asking the owner*
+  step 1 lists, without its markers), `findings` and `report`
   (`references/plan-review.schema.json`).
 - **`APPROVE`** hands the pull request to development. **`REVISE`** returns it to the queue, where
   `operator-plan` revises the plan against each finding, within profile `plan_review_rounds`; a spent

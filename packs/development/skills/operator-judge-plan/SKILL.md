@@ -40,7 +40,8 @@ writes only its answer: the findings file `references/plan-review.schema.json` d
 4. **Answer.** `APPROVE` when it is ready to implement as written, minor findings only; `REVISE` when
    the planner can fix every finding without the owner; `OWNER` when a decision only the owner can make
    stands - a trade-off, a breaking change, a conflict with a decision - with that one question in
-   `owner_question`. `report` is the complete comment: `## Plan review - <VERDICT>`, then
+   `owner_question`, written in the form `operator-contract` > Asking the owner step 1 lists, without its markers, within
+   the schema's 4000 characters. `report` is the complete comment: `## Plan review - <VERDICT>`, then
    `head: <sha> - body: <the body digest, profile operator_discover --body-digest <n> --body <input.body>>`,
    then two to four sentences for the owner and one line per finding.
 

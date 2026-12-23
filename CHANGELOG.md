@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `operator-answer-questions` asks every question in one form: first a short message for someone new to the task - the task, the links profile `question_links` names (new key; by default where the question stands, the running environment and the source record, whichever the project has), what is asked, what the run recommends, and whether the session agrees - then the question tool with only the choice. A question a run posts on its pull request opens with what the task is and names the recommended option.
+- `operator-answer-questions` asks every question in one form: first a short message for someone new to the task - the task, the links profile `question_links` names (new key; by default where the question stands, the running environment and the source record, whichever the project has), what is asked, what the run recommends, and whether the session agrees - then the question tool with only the choice. A question a run posts on its pull request opens with what the task is and names the recommended option; one asked without a pull request, and one `operator-clarify` asks, carry the same content.
 - A clarification pull request opens on why it reached the owner: its body starts with who waits for the item, what stays blocked until the decision, and why this item was picked first, then links the records it settles, in place of the former Task section; `operator-clarify` passes it to `git-open-pr` as `--template`, so it replaces the repository's own pull request template.
 
 ## [0.30.1] - 2026-12-21

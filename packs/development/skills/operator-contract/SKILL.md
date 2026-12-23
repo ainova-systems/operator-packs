@@ -291,8 +291,8 @@ the same head needs no rule.
    merge.
 
 **Without a pull request.** A run whose subject has no pull request - `operator-release` on
-`release` - asks through the runtime alone: it ends `needs-input` with the same content as
-`message` - what the task is, the whole question, its options with their cost, the one it recommends and why - and `"wait": { "on": "answer", "subject": "<subject>", "key":
+`release` - asks through the runtime alone: it ends `needs-input` with `message` holding
+the same content as the pull request comment - what the task is, the whole question, its options with their cost, the one it recommends and why - and `"wait": { "on": "answer", "subject": "<subject>", "key":
 "<run.id>:<n>", "resume": "<this operation>", "input": { ... } }`. The runtime brings the question to
 the owner (its root session, `operator waits`); the answer comes back with
 `operator trigger <workflow> answer --subject <subject> --key <key> --input '{"answer": "<text>"}'`,

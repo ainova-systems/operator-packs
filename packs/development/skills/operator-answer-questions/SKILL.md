@@ -30,16 +30,32 @@ while the person answers; whatever arrives after the run ends waits for the next
 
 2. **Ask, one item at a time, oldest first.** For each `waiting` item:
 
-   a. Explain it from zero in the person's language: the pull request (title, linked `url`), its
-      milestone and whether it is a draft; what is asked (`text`; when that alone does not make it
-      clear, read the pull request's body and the files it names); what happens today and an example
-      of what goes wrong; each option with its cost; the one you recommend and why; the link to the
-      question itself (`askUrl`). An item with `text: null` names the pull request and says to read
-      its latest comments. `kind: held` is a run stopped at a question in its own terminal, quoted in
-      the comment; `manual` and `failed` are stopped runs whose report names what they need.
+   a. Explain it first, in an ordinary message in the person's language, written for someone who has
+      never heard of the task. These parts, in this order, each one to three short sentences:
+      - **The task**: what the thing is, what is wrong with it today, what the change is for.
+      - **Links**, as full URLs: those profile `question_links` names. `auto` (default) takes what this
+        project has: where the question stands (a pull request, an issue, a tracker task), the running
+        environment that shows the change (profile `qa_status`), and the record the work came from (an
+        issue, a task, a card, a user's feedback), read from the item and what it names. A kind the
+        project does not use is not mentioned; one it uses but this item lacks is named as missing,
+        with the reason.
+      - **What is asked**: the decision in plain words, with each option on one line with its cost.
+        When `text` alone does not make it clear, read the item and the files it names.
+      - **What the run recommends**, and why, in one sentence.
+      - **What you think**: agree or disagree with that recommendation, with your own reason or the
+        risk it leaves out. Check it against the item; never only repeat it.
 
-   b. Ask one question with the host's question tool: the options the item offers, the recommended
-      one first, each with its cost, then **Skip** while the options stay within the tool's limit.
+      Leave out everything the decision does not need: file names, commits, checks, the item's history;
+      the question's own comment (`askUrl`) carries the detail. An item with `text: null` is named
+      with a request to read its latest comments. `kind: held` is a run stopped at a question in its
+      own terminal, quoted in the comment; `manual` and `failed` are stopped runs whose report names
+      what they need: their question is what the person has to do.
+
+   b. Then ask with the host's question tool, as a separate step after that message. It holds one
+      short sentence and the options, the recommended one first, each with its cost in a few words,
+      then **Skip** while the options stay within the tool's limit. No explanation and no link goes
+      into it: links there cannot be opened, and a long text hides the choice. The message never
+      replaces it: a question written only as text leaves nothing to answer with.
       Free text covers anything else. For a report that names one action profile `forge_cli` can take
       on the pull request (`pr ready`, or `pr edit --add-label` / `--remove-label`), offer
       **Do it now** and **I will do it**.
@@ -86,6 +102,7 @@ while the person answers; whatever arrives after the run ends waits for the next
 - Post only what the person decided in this session. Never answer on your recommendation alone.
 - Never write an `ai:*` label, never merge, and write an owner label only on the person's explicit
   word for that pull request in this session; merging stays with `operator-merge`.
+- The explanation message comes before every question, a question asked again included.
 - One question on screen at a time, and nothing posted while the person is still deciding.
 - A failed forge call is reported with its error; never start a login.
 

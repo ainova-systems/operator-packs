@@ -5,7 +5,7 @@
   "properties": {
     "head": { "type": "string" },
     "verdict": { "type": "string", "enum": ["APPROVE", "REVISE", "OWNER"] },
-    "owner_question": { "type": "string", "maxLength": 1500 },
+    "owner_question": { "type": "string", "maxLength": 4000 },
     "findings": {
       "type": "array",
       "items": {

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Every question a run asks the owner now carries the same content: what the task is with an example of what goes wrong today, each option's cost and the recommended one - including a plan or product review's question to the owner and the release's question about open manual steps.
+
 ## [0.31.0] - 2026-12-23
 
 Every question to the owner has one form: an explanation with links first, then the choice.

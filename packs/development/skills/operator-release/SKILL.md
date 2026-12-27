@@ -45,8 +45,9 @@ change-set or accepting a manual step.
    note marked `<!-- operator:release-step-done -->`, posted after its merge by an `owner` or `member`
    author or by the run that applied it, naming the step. Every step closed, or none → step 7.
 6. **Ask about an open step.** Ask the owner once, on subject `release`, as `operator-contract` >
-   Asking the owner > Without a pull request says: no pull request carries a release. The question names the version, each open step with its pull request and target system,
-   and two options - accept the listed steps as post-release steps and release, or wait. End
+   Asking the owner > Without a pull request says: no pull request carries a release. The question carries what that section lists: the version and what is left open before it,
+   each open step with its pull request and target system, the two options with their cost - accept
+   the listed steps as post-release steps and release, or wait - and the one it recommends and why. End
    `needs-input` with `"wait": { "on": "answer", "subject": "release", "key": "<run.id>:1",
    "resume": "release", "input": { "version": "<version>", "commit": "<candidate>" } }` and the
    question as `message`. The resumed run reads `input.answer`, runs steps 2-5 again, and releases only
